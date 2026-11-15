@@ -17,6 +17,7 @@
     "github-pr-search": false,
   },
   "experimental": {
+    "artifacts": true,
     "part_rows": true,
   },
 }
