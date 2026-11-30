@@ -23,11 +23,11 @@ import type { SessionModel } from "@/session/model"
 import { SESSION_PANEL_WIDTH_MIN } from "@/session/session-panel-width"
 import { useLayout } from "@/shell/state/layout"
 import { SessionPanelFrame } from "@/session/session-frame"
-import { PluginLinks } from "@/runtime/plugin/render"
+import { createWebLinks, PluginLinks } from "@/runtime/plugin/render"
 import { createPanelSidebar, createRegion, MobilePanel } from "@/runtime/plugin/panels"
 import { createMobileViews, MobileViewTabs } from "@/runtime/plugin/mobile"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
-import { createMountedSession } from "@/runtime/plugin/mounted-session"
+import { createMountedSession, type ScreenPrompt } from "@/runtime/plugin/mounted-session"
 import { useUsageExceededDialogs } from "./usage-exceeded-dialogs"
 import { SessionErrorFallback } from "./route-error"
 import { createSessionScreenLayout } from "./screen-layout"
@@ -45,6 +45,8 @@ import { createTimelineQuoteHighlight } from "./timeline/quote-highlight"
 import { ActiveSessionComposerRegion, createActiveSessionRegion } from "./composer/region"
 import { SessionIdentityHeader, SessionLocation } from "./session-identity-header"
 import { SessionHeaderDrag, windowDragEnabled } from "./header/drag-area"
+import { reviewGlyphFill, SessionHeaderActions } from "./header/session-header-actions"
+import { useCommand } from "@/shell/commands/command"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServer } from "@/runtime/server/current"
 import { createTimelineCache } from "./timeline/cache"
@@ -53,6 +55,7 @@ import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } f
 export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
   const mounted = createMountedSession(props.session)
+  createWebLinks(mounted.view)
 
   return (
     <PluginLinks session={mounted.view()}>
@@ -73,7 +76,7 @@ function SessionScreenContent(props: {
   view: Accessor<MountedSession>
   screen: SessionScreen
   bindBackground: (tasks: () => readonly BackgroundTask[]) => void
-  bindPrompt: (prompt: { quotable: () => boolean; focus: () => void; focused: () => boolean }) => void
+  bindPrompt: (prompt: ScreenPrompt) => void
 }) {
   const session = props.session
   const language = useLanguage()
@@ -146,9 +149,11 @@ function SessionScreenContent(props: {
 
   const [store, setStore] = createStore<{
     sideMounted: boolean
+    timelineScrollbarHidden: boolean
     mobileCached: string[]
   }>({
     sideMounted: false,
+    timelineScrollbarHidden: false,
     mobileCached: [],
   })
 
@@ -171,6 +176,7 @@ function SessionScreenContent(props: {
   // Once opened, the side region stays mounted and is skipped by content-visibility when a close settles, so neither
   // direction mounts its contents mid-flight, and a reopen reuses their style and layout.
   let sideContent: HTMLDivElement | undefined
+  let sideGlyph: SVGPathElement | undefined
   // While the left sidebar moves the side panel's edge, its contents keep the width they land at, and centred content,
   // like a Markdown preview, keeps its place rather than jumping by half the change. The side region's content box is
   // the one element whose own width reads the hold.
@@ -180,10 +186,16 @@ function SessionScreenContent(props: {
     () => sideContent?.querySelector<HTMLElement>('[data-slot="session-review-content"]'),
   )
 
+  // The toggle's pane fills from the panel's edge as far as the panel is open.
+  const paintSideGlyph = (closed: number) => sideGlyph?.setAttribute("transform", reviewGlyphFill(1 - closed))
+
   const sideMotion = createPanelMotion({
     open: sideVisible,
+    identity: session.layout.tabKey,
     // The chat's real width moves the side panel's edge, whose contents keep their open width pinned to it.
     paint: (closed) => {
+      paintSideGlyph(closed)
+
       // Dims the contents as they leave and fades them in as they arrive.
       if (sideContent) sideContent.style.opacity = panelOpacity(closed)
 
@@ -205,6 +217,18 @@ function SessionScreenContent(props: {
   createEffect(() => {
     if (screen.side.open()) setStore("sideMounted", true)
   })
+
+  // The pinned header toggle tabs in the chat's order, so a settled open panel shows its own copy in its strip.
+  const toggleInPanel = createMemo(() => sideVisible() && sideMotion.openAtRest())
+
+  const hideTimelineScrollbar = () => setStore("timelineScrollbarHidden", true)
+
+  const revealTimelineScrollbar = (event: Event) => {
+    if (!store.timelineScrollbarHidden) return
+
+    if (!(event.target instanceof Element) || !event.target.closest('[data-slot="session-timeline-scroll"]')) return
+    setStore("timelineScrollbarHidden", false)
+  }
 
   const mobileEntry = createMemo(() => {
     const key = mobileView()
@@ -231,7 +255,13 @@ function SessionScreenContent(props: {
   })
 
   props.bindBackground(composer.requests.background.tasks)
-  props.bindPrompt({ quotable: composer.quote.available, focus: composer.quote.focus, focused: composer.focused })
+  props.bindPrompt({
+    quotable: composer.quote.available,
+    focus: composer.quote.focus,
+    focused: composer.focused,
+    delivery: composer.quote.delivery,
+    send: composer.quote.send,
+  })
   useUsageExceededDialogs({
     selection: () => composer.active()?.composer.model.selection,
     onDone: () => composer.active()?.composer.restoreFocus(),
@@ -294,12 +324,34 @@ function SessionScreenContent(props: {
             actions={actions}
             scroll={timeline.scroll}
             onResumeScroll={timeline.actions.resume}
+            focusComposer={composer.quote.focus}
             setScrollRef={timeline.view.setScrollRef}
             onScheduleScrollState={timeline.view.scheduleScrollState}
             follow={timeline.follow}
             onUserScroll={timeline.view.markUserScroll}
             onHistoryScroll={timeline.view.onHistoryScroll}
             centered={screen.centered()}
+            reserveReviewToggle={!sideVisible()}
+            reviewToggle={
+              <div
+                data-slot="session-review-toggle"
+                classList={{ invisible: toggleInPanel() }}
+                onPointerDown={(event) => {
+                  event.stopPropagation()
+                  hideTimelineScrollbar()
+                }}
+                onClick={hideTimelineScrollbar}
+              >
+                <ReviewToggle
+                  opened={session.layout.view().side.opened()}
+                  onToggle={region.toggle}
+                  glyph={(fill) => {
+                    sideGlyph = fill
+                    paintSideGlyph(sideMotion.closed())
+                  }}
+                />
+              </div>
+            }
             onContentResize={timeline.view.contentResized}
             bottomInset={timeline.inset()}
             setVisibleRef={timeline.view.setVisibleRef}
@@ -446,6 +498,11 @@ function SessionScreenContent(props: {
             ref={chat}
             class="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none"
             data-slot="session-chat-panel"
+            data-scrollbar-hidden={store.timelineScrollbarHidden}
+            onPointerMove={revealTimelineScrollbar}
+            onPointerDown={revealTimelineScrollbar}
+            on:wheel={{ passive: true, handleEvent: revealTimelineScrollbar }}
+            onKeyDown={revealTimelineScrollbar}
           >
             <Show when={!!session.identity.params.id}>
               <SessionPanelFrame raised>
@@ -501,6 +558,16 @@ function SessionScreenContent(props: {
                       size={screen.size}
                       contentWidth={screen.side.contentWidth}
                       drag={drag}
+                      toggle={
+                        <div
+                          data-slot="session-review-panel-toggle"
+                          classList={{ invisible: !toggleInPanel() }}
+                          onPointerDown={hideTimelineScrollbar}
+                          onClick={hideTimelineScrollbar}
+                        >
+                          <ReviewToggle opened={session.layout.view().side.opened()} onToggle={region.toggle} />
+                        </div>
+                      }
                     />
                   </div>
                 </div>
@@ -566,6 +633,25 @@ function SessionScreenContent(props: {
       </div>
       <drag.Layer />
     </>
+  )
+}
+
+/** The review toggle both strips share, with the same state as the session header's own copy. */
+function ReviewToggle(props: { opened: boolean; onToggle: () => void; glyph?: (fill: SVGPathElement) => void }) {
+  const language = useLanguage()
+  const command = useCommand()
+
+  return (
+    <SessionHeaderActions
+      state={{
+        reviewLabel: language.t("command.review.toggle"),
+        reviewKeybind: command.keybindParts("review.toggle"),
+        reviewVisible: true,
+        reviewOpened: props.opened,
+        onReviewToggle: props.onToggle,
+        reviewGlyph: props.glyph,
+      }}
+    />
   )
 }
 

@@ -306,6 +306,7 @@ export function createPaneDrag(input: {
               {(target) => (
                 <div
                   data-slot={target().strip ? "pane-drop-indicator" : "pane-drop-zone"}
+                  data-floating-overlay
                   data-pane={target().pane}
                   data-split={target().split}
                   class="absolute"
@@ -326,6 +327,7 @@ export function createPaneDrag(input: {
             <div
               class="absolute max-w-60 h-7 px-2.5 flex items-center rounded-md bg-v2-background-bg-base text-13-regular text-v2-text-text-base truncate shadow-[var(--v2-elevation-raised)] opacity-90"
               style={{ left: `${state.x + 12}px`, top: `${state.y + 12}px` }}
+              data-floating-overlay
             >
               {state.title}
             </div>

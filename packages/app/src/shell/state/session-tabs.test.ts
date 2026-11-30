@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import {
+  appendSessionTab,
   closeSessionPane,
   closeSessionTab,
   moveSessionTab,
@@ -446,4 +447,18 @@ test("placing a move to the bottom pane and back leaves no stale placement", () 
 
   expect(sessionTabPane(back, T1)).toBe("side")
   expect(sessionTabPane(written, T1)).toBe("side")
+})
+
+test.each([
+  { name: "append adds a tab at the end without selecting it", after: undefined, expected: ["a", "b", "c", "new"] },
+  { name: "append places a tab directly after the tab it names", after: "a", expected: ["a", "new", "b", "c"] },
+  { name: "append after the last tab is the end", after: "c", expected: ["a", "b", "c", "new"] },
+  { name: "append after a tab the strip does not store is the end", after: "gone", expected: ["a", "b", "c", "new"] },
+])("$name", ({ after, expected }) => {
+  expect(appendSessionTab({ all: ["a", "b", "c"], active: "b" }, "new", after)).toEqual({ all: [...expected], active: "b" })
+})
+
+test("append leaves a tab the strip stores where it is", () => {
+  const tabs: SessionTabs = { all: ["a", "b", "c"], active: "b" }
+  expect(appendSessionTab(tabs, "c", "a")).toBe(tabs)
 })
