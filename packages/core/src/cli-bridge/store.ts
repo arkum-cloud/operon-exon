@@ -26,7 +26,7 @@ export function convKey(id: string): string {
 export function transcriptKey(id: string): string {
   return KEY_TRANSCRIPT + id
 }
-export function allowKey(key: string): string {
+export function allowStorageKey(key: string): string {
   return KEY_ALLOW + key
 }
 
@@ -246,13 +246,13 @@ export function createStore(port: StoragePort): StoreApi {
       put: (entry: Cli.AllowEntry) =>
         Effect.gen(function* () {
           // SAFETY: AllowEntry fields are all JSON-serializable strings/numbers.
-          yield* port.set(allowKey(entry.key), encodeAllowEntry(entry) as Schema.Json)
+          yield* port.set(allowStorageKey(entry.key), encodeAllowEntry(entry) as Schema.Json)
           allowEntries.set(entry.key, entry)
         }),
 
       remove: (key: string) =>
         Effect.gen(function* () {
-          yield* port.remove(allowKey(key))
+          yield* port.remove(allowStorageKey(key))
           allowEntries.delete(key)
         }),
 

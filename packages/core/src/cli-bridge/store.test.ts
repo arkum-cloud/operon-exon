@@ -5,7 +5,7 @@ import {
   KEY_ALLOW,
   KEY_CONV,
   KEY_TRANSCRIPT,
-  allowKey,
+  allowStorageKey,
   convKey,
   createStore,
   entryFromTurnResult,
@@ -165,7 +165,7 @@ describe("store — allow", () => {
     // The storage key should be KEY_ALLOW + k1
     const stored = await run(port.get(KEY_ALLOW + "k1"))
     expect(stored).not.toBeUndefined()
-    expect(allowKey("k1")).toBe(KEY_ALLOW + "k1")
+    expect(allowStorageKey("k1")).toBe(KEY_ALLOW + "k1")
   })
 
   test("remove deletes from storage and index", async () => {
@@ -248,8 +248,8 @@ describe("key helpers", () => {
     expect(convKey("x")).toBe(KEY_CONV + "x")
   })
 
-  test("allowKey uses KEY_ALLOW prefix", () => {
-    expect(allowKey("y")).toBe(KEY_ALLOW + "y")
+  test("allowStorageKey uses KEY_ALLOW prefix", () => {
+    expect(allowStorageKey("y")).toBe(KEY_ALLOW + "y")
   })
 
   test("transcriptKey uses KEY_TRANSCRIPT prefix", () => {
