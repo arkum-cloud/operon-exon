@@ -225,10 +225,7 @@ describe("agy adapter — conversationId on PreparedTurn", () => {
 describe("claude parseLine — system init", () => {
   test("extracts session_id from init event", () => {
     const acc = emptyAccumulator()
-    ADAPTERS.claude.parseLine(
-      JSON.stringify({ type: "system", subtype: "init", session_id: "sess-abc" }),
-      acc,
-    )
+    ADAPTERS.claude.parseLine(JSON.stringify({ type: "system", subtype: "init", session_id: "sess-abc" }), acc)
     expect(acc.conversationId).toBe("sess-abc")
     expect(acc.done).toBe(false)
   })
@@ -318,19 +315,13 @@ describe("claude parseLine — result event", () => {
 
   test("is_error flag sets acc.error", () => {
     const acc = emptyAccumulator()
-    ADAPTERS.claude.parseLine(
-      JSON.stringify({ type: "result", is_error: true }),
-      acc,
-    )
+    ADAPTERS.claude.parseLine(JSON.stringify({ type: "result", is_error: true }), acc)
     expect(acc.error).toBe("claude reported an error")
   })
 
   test("legacy result event without type field", () => {
     const acc = emptyAccumulator()
-    ADAPTERS.claude.parseLine(
-      JSON.stringify({ total_cost_usd: 0.5, session_id: "leg-1" }),
-      acc,
-    )
+    ADAPTERS.claude.parseLine(JSON.stringify({ total_cost_usd: 0.5, session_id: "leg-1" }), acc)
     expect(acc.done).toBe(true)
     expect(acc.costUsd).toBe(0.5)
   })
@@ -339,10 +330,7 @@ describe("claude parseLine — result event", () => {
 describe("claude parseLine — unknown events are tolerated", () => {
   test("unknown event does not throw and is added to events", () => {
     const acc = emptyAccumulator()
-    ADAPTERS.claude.parseLine(
-      JSON.stringify({ type: "future_event", payload: { x: 1 } }),
-      acc,
-    )
+    ADAPTERS.claude.parseLine(JSON.stringify({ type: "future_event", payload: { x: 1 } }), acc)
     expect(acc.events.length).toBe(1)
     expect(acc.done).toBe(false)
   })
@@ -362,10 +350,7 @@ describe("claude parseLine — unknown events are tolerated", () => {
 describe("agy parseLine — init event", () => {
   test("extracts conversation_id from init", () => {
     const acc = emptyAccumulator()
-    ADAPTERS.agy.parseLine(
-      JSON.stringify({ event: "init", conversation_id: "agy-conv-1" }),
-      acc,
-    )
+    ADAPTERS.agy.parseLine(JSON.stringify({ event: "init", conversation_id: "agy-conv-1" }), acc)
     expect(acc.conversationId).toBe("agy-conv-1")
     expect(acc.done).toBe(false)
   })
@@ -431,10 +416,7 @@ describe("agy parseLine — result event", () => {
 
   test("non-SUCCESS status sets acc.error", () => {
     const acc = emptyAccumulator()
-    ADAPTERS.agy.parseLine(
-      JSON.stringify({ event: "result", result: { status: "FAILED", error: "tool denied" } }),
-      acc,
-    )
+    ADAPTERS.agy.parseLine(JSON.stringify({ event: "result", result: { status: "FAILED", error: "tool denied" } }), acc)
     expect(acc.done).toBe(true)
     expect(acc.error).toBe("tool denied")
   })

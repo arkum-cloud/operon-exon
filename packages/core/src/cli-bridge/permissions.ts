@@ -105,8 +105,18 @@ function readBody(req: IncomingMessage, maxBytes: number): Promise<string | null
         resolve(null)
       } else buf += chunk
     })
-    req.on("end", () => { if (!settled) { settled = true; resolve(buf) } })
-    req.on("error", () => { if (!settled) { settled = true; resolve(null) } })
+    req.on("end", () => {
+      if (!settled) {
+        settled = true
+        resolve(buf)
+      }
+    })
+    req.on("error", () => {
+      if (!settled) {
+        settled = true
+        resolve(null)
+      }
+    })
   })
 }
 
@@ -124,7 +134,10 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
  * Creates a loopback approval broker scoped to the caller's lifetime.
  * Closing the scope denies all pending requests and stops the HTTP listener.
  */
-export function createBroker(options: { store: StoreApi; ttlMs?: number }): Effect.Effect<BrokerApi, never, Scope.Scope> {
+export function createBroker(options: {
+  store: StoreApi
+  ttlMs?: number
+}): Effect.Effect<BrokerApi, never, Scope.Scope> {
   return Effect.gen(function* () {
     const ttlMs = options.ttlMs ?? 300_000
     const token = randomBytes(32).toString("base64url")
@@ -176,10 +189,21 @@ export function createBroker(options: { store: StoreApi; ttlMs?: number }): Effe
         return
       }
       void readBody(req, 65536).then((raw) => {
-        if (raw === null) { sendJson(res, 413, { error: "body too large" }); return }
+        if (raw === null) {
+          sendJson(res, 413, { error: "body too large" })
+          return
+        }
         let body: unknown
-        try { body = JSON.parse(raw) } catch { sendJson(res, 400, { error: "invalid json" }); return }
-        if (typeof body !== "object" || body === null) { sendJson(res, 400, { error: "invalid body" }); return }
+        try {
+          body = JSON.parse(raw)
+        } catch {
+          sendJson(res, 400, { error: "invalid json" })
+          return
+        }
+        if (typeof body !== "object" || body === null) {
+          sendJson(res, 400, { error: "invalid body" })
+          return
+        }
         const b = body as Record<string, unknown>
         if (typeof b.tool !== "string" || typeof b.runId !== "string") {
           sendJson(res, 400, { error: "missing runId or tool" })

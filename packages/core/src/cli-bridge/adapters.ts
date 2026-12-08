@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto"
-import type { Accumulator, Adapter, CliName, Permission, PrepareOptions, PreparedTurn, TurnRequest, Usage } from "./types.js"
+import type {
+  Accumulator,
+  Adapter,
+  CliName,
+  Permission,
+  PrepareOptions,
+  PreparedTurn,
+  TurnRequest,
+  Usage,
+} from "./types.js"
 
 const RESUME_FLAG: Record<CliName, string> = {
   claude: "--resume",

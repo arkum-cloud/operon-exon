@@ -27,7 +27,7 @@ describe("createSplitter — basic splitting", () => {
   })
 
   test("line split across two chunks", () => {
-    expect(collect([enc('{"a":'), enc('1}\n')])).toEqual(['{"a":1}'])
+    expect(collect([enc('{"a":'), enc("1}\n")])).toEqual(['{"a":1}'])
   })
 
   test("line split across many small chunks", () => {
@@ -62,8 +62,8 @@ describe("createSplitter — CRLF handling", () => {
   })
 
   test("lone CR is not stripped (only trailing CR before newline)", () => {
-    const lines = collect([enc('a\rb\n')])
-    expect(lines).toEqual(['a\rb'])
+    const lines = collect([enc("a\rb\n")])
+    expect(lines).toEqual(["a\rb"])
   })
 })
 

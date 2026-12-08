@@ -188,7 +188,9 @@ export function ensurePermissionMcp(dir: string): string {
   }
   if (write) {
     writeFileSync(dest, PERMISSION_MCP_SOURCE, { mode: 0o600 })
-    try { chmodSync(dest, 0o600) } catch {}
+    try {
+      chmodSync(dest, 0o600)
+    } catch {}
   }
   return dest
 }

@@ -166,7 +166,13 @@ describe("broker — end to end", () => {
         Effect.gen(function* () {
           const broker = yield* createBroker({ store, ttlMs: 5000 })
           const requestPromise = Effect.runPromise(
-            broker.request({ runId: "r1", cli: "claude", conversationId: "cid1", tool: "Bash", input: { command: "rm -rf" } }),
+            broker.request({
+              runId: "r1",
+              cli: "claude",
+              conversationId: "cid1",
+              tool: "Bash",
+              input: { command: "rm -rf" },
+            }),
           )
           yield* Effect.sleep(10)
           const [item] = yield* broker.list()

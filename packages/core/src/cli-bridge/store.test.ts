@@ -292,11 +292,13 @@ describe("store — load", () => {
     const port = makeMemPort()
     // Write garbage directly into storage.
     await run(port.set(convKey("bad"), "not-an-object" as unknown as Schema.Json))
-    await run(port.set(convKey("ok"), {
-      cli: "claude",
-      cwd: "/",
-      updatedAt: 1,
-    } as unknown as Schema.Json))
+    await run(
+      port.set(convKey("ok"), {
+        cli: "claude",
+        cwd: "/",
+        updatedAt: 1,
+      } as unknown as Schema.Json),
+    )
 
     const store = createStore(port)
     await run(store.load)
