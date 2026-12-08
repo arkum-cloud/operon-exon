@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Deferred, Effect, Scope } from "effect"
-import { buildSnapshot, evictFinished, tailText } from "./registry.js"
+import { approvalEnv, buildSnapshot, evictFinished, tailText } from "./registry.js"
 import { emptyAccumulator } from "./types.js"
 import type { TurnRequest, TurnResult, TurnStatus } from "./types.js"
 
@@ -64,6 +64,34 @@ async function makeRecord(
     handle: undefined,
   }
 }
+
+// ---------------------------------------------------------------------------
+// approvalEnv
+// ---------------------------------------------------------------------------
+
+describe("approvalEnv", () => {
+  const approvals = { url: "http://127.0.0.1:4321/approve", token: "tok", mcpConfigPath: "/state/mcp.json" }
+
+  test("names the broker and the run the shim reports", () => {
+    expect(approvalEnv(approvals, "run_abc", "conv_1")).toEqual({
+      CLI_BRIDGE_PERM_URL: "http://127.0.0.1:4321/approve",
+      CLI_BRIDGE_PERM_TOKEN: "tok",
+      CLI_BRIDGE_RUN_ID: "run_abc",
+      CLI_BRIDGE_CONV_ID: "conv_1",
+    })
+  })
+
+  test("sends an empty conversation id for a fresh turn", () => {
+    expect(approvalEnv(approvals, "run_abc", undefined).CLI_BRIDGE_CONV_ID).toBe("")
+  })
+
+  test("names exactly the variables the embedded shim reads", async () => {
+    const source = await Bun.file(new URL("./permission-mcp.ts", import.meta.url)).text()
+    for (const name of Object.keys(approvalEnv(approvals, "run_abc", "conv_1"))) {
+      expect(source).toContain(`process.env.${name}`)
+    }
+  })
+})
 
 // ---------------------------------------------------------------------------
 // tailText

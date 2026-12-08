@@ -25,6 +25,11 @@ export interface TurnRequest {
   conversationId?: string
   timeoutMs: number
   maxBudgetUsd?: number
+  /**
+   * Routes the turn's tool approvals to the loopback broker. Set for every
+   * permission but `full`, where the CLI has nothing left to ask.
+   */
+  approvals?: { url: string; token: string; mcpConfigPath: string }
 }
 
 /** Numeric usage counters keyed by metric name. */

@@ -92,6 +92,25 @@ export function evictFinished(records: Map<string, RunRecord>, max: number): voi
 // Service interface
 // ---------------------------------------------------------------------------
 
+/**
+ * Environment of a child whose tool approvals go through the loopback broker.
+ * The names are the contract with the embedded MCP shim (`permission-mcp.ts`),
+ * which reads them once at startup: changing one here without changing it there
+ * makes every approval arrive with an empty broker url and fail closed.
+ */
+export function approvalEnv(
+  approvals: NonNullable<TurnRequest["approvals"]>,
+  runId: string,
+  conversationId: string | undefined,
+): Record<string, string> {
+  return {
+    CLI_BRIDGE_PERM_URL: approvals.url,
+    CLI_BRIDGE_PERM_TOKEN: approvals.token,
+    CLI_BRIDGE_RUN_ID: runId,
+    CLI_BRIDGE_CONV_ID: conversationId ?? "",
+  }
+}
+
 export interface StartOptions {
   wait?: boolean
 }
@@ -188,8 +207,19 @@ function makeRunEffect(
       return
     }
 
-    const prepared = adapter.prepare(record.req)
+    const prepared = adapter.prepare(
+      record.req,
+      record.req.approvals === undefined
+        ? undefined
+        : { permissionMcp: { configPath: record.req.approvals.mcpConfigPath } },
+    )
     if (prepared.conversationId !== undefined) record.conversationId = prepared.conversationId
+
+    // The approval shim reads these four variables; they name the broker and the
+    // run whose pending request it raises. Only a turn routed through the shim
+    // gets them: a full-access turn has no broker to talk to.
+    const approvals = record.req.approvals
+    const env = approvals === undefined ? undefined : approvalEnv(approvals, record.runId, record.conversationId)
 
     const stdinOpt =
       prepared.stdin !== null
@@ -199,6 +229,7 @@ function makeRunEffect(
     const spawnExit = yield* Effect.exit(
       environment.spawner.spawn(
         ChildProcess.make(adapter.bin, prepared.args, {
+          ...(env === undefined ? {} : { env }),
           cwd: record.req.cwd,
           extendEnv: true,
           stdin: stdinOpt,
