@@ -1,8 +1,8 @@
-import { expect, sourceURL, story } from "../../stories/playwright/story"
+import { expect, sourceURL, test } from "../../lab/playwright/test"
 
 const fixture = sourceURL(new URL("./plugin-host.fixture.tsx", import.meta.url))
 
-story.beforeEach(async ({ mount }) => {
+test.beforeEach(async ({ mount }) => {
   // Any story loads the app; the fixture mounts the real host APIs beside it.
   await mount("ui-line-comment--editor")
 })
@@ -14,7 +14,7 @@ story.beforeEach(async ({ mount }) => {
 // e2e/regression/side-panels.spec.ts. Reload persistence also lives there: the component harness aliases the layout
 // store to a mock, and the fixture's storage is not the layout's.
 
-story("Layout.panes lists the leaves in visual order with their tabs and the tab each shows", async ({ page }) => {
+test("Layout.panes lists the leaves in visual order with their tabs and the tab each shows", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes, splitSessionTab } = await import(fixture)
     const base = { all: ["x:a", "x:b", "y:c"], active: "x:a" }
@@ -35,7 +35,7 @@ story("Layout.panes lists the leaves in visual order with their tabs and the tab
   ])
 })
 
-story("Layout.panes is empty before the app interface mounts", async ({ page }) => {
+test("Layout.panes is empty before the app interface mounts", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes } = await import(fixture)
     const host = await mountPanes({ all: ["x:a"], active: "x:a" }, { attach: false })
@@ -48,7 +48,7 @@ story("Layout.panes is empty before the app interface mounts", async ({ page }) 
   expect(result).toEqual([])
 })
 
-story("Layout.panes is empty while the session's location is unknown", async ({ page }) => {
+test("Layout.panes is empty while the session's location is unknown", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes } = await import(fixture)
     const host = await mountPanes({ all: ["x:a"], active: "x:a" }, { located: false })
@@ -61,7 +61,7 @@ story("Layout.panes is empty while the session's location is unknown", async ({ 
   expect(result).toEqual([])
 })
 
-story("Layout.place moves a tab into the pane and selects it", async ({ page }) => {
+test("Layout.place moves a tab into the pane and selects it", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes, splitSessionTab } = await import(fixture)
     const seed = splitSessionTab({ all: ["x:a", "x:b", "y:c"], active: "x:a" }, "y:c", {
@@ -87,7 +87,7 @@ story("Layout.place moves a tab into the pane and selects it", async ({ page }) 
   })
 })
 
-story("Layout.place puts the tab before the given tab of the pane", async ({ page }) => {
+test("Layout.place puts the tab before the given tab of the pane", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes, splitSessionTab } = await import(fixture)
     const seed = splitSessionTab({ all: ["x:a", "x:b", "y:c"], active: "x:a" }, "y:c", {
@@ -113,7 +113,7 @@ story("Layout.place puts the tab before the given tab of the pane", async ({ pag
   })
 })
 
-story("Layout.place does nothing for a pane the strip does not list", async ({ page }) => {
+test("Layout.place does nothing for a pane the strip does not list", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes, splitSessionTab } = await import(fixture)
     const seed = splitSessionTab({ all: ["x:a", "x:b", "y:c"], active: "x:a" }, "y:c", {
@@ -140,7 +140,7 @@ story("Layout.place does nothing for a pane the strip does not list", async ({ p
   ])
 })
 
-story("Layout.place does nothing for a key the strip does not hold", async ({ page }) => {
+test("Layout.place does nothing for a key the strip does not hold", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes, splitSessionTab } = await import(fixture)
     const seed = splitSessionTab({ all: ["x:a", "x:b", "y:c"], active: "x:a" }, "y:c", {
@@ -164,7 +164,7 @@ story("Layout.place does nothing for a key the strip does not hold", async ({ pa
   expect(result.before).toHaveLength(2)
 })
 
-story("Layout.split row opens a pane beside and moves the tab there, selected", async ({ page }) => {
+test("Layout.split row opens a pane beside and moves the tab there, selected", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes } = await import(fixture)
     const host = await mountPanes({ all: ["x:a", "x:b", "y:c"], active: "x:a" })
@@ -191,7 +191,7 @@ story("Layout.split row opens a pane beside and moves the tab there, selected", 
   })
 })
 
-story("Layout.split column opens a pane below and moves the tab there, selected", async ({ page }) => {
+test("Layout.split column opens a pane below and moves the tab there, selected", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes } = await import(fixture)
     const host = await mountPanes({ all: ["x:a", "x:b", "y:c"], active: "x:a" })
@@ -218,7 +218,7 @@ story("Layout.split column opens a pane below and moves the tab there, selected"
   })
 })
 
-story("Layout.split splits the given pane rather than the pane of the tab", async ({ page }) => {
+test("Layout.split splits the given pane rather than the pane of the tab", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes, splitSessionTab } = await import(fixture)
     const seed = splitSessionTab({ all: ["x:a", "x:b", "y:c"], active: "x:a" }, "y:c", {
@@ -245,7 +245,7 @@ story("Layout.split splits the given pane rather than the pane of the tab", asyn
   })
 })
 
-story("placements made before the app interface mounts apply in call order once it mounts", async ({ page }) => {
+test("placements made before the app interface mounts apply in call order once it mounts", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
     const { mountPanes } = await import(fixture)
     const host = await mountPanes({ all: ["x:a", "x:b", "y:c"], active: "x:a" }, { attach: false })
@@ -269,7 +269,7 @@ story("placements made before the app interface mounts apply in call order once 
   })
 })
 
-story("Layout.open hands its pane to the interface, and its split with the pane it splits", async ({ page }) => {
+test("Layout.open hands its pane to the interface, and its split with the pane it splits", async ({ page }) => {
   const calls = await page.evaluate(async (fixture) => {
     const { mountPanes } = await import(fixture)
     const host = await mountPanes({ all: ["x:a"], active: "x:a" })
@@ -291,7 +291,7 @@ story("Layout.open hands its pane to the interface, and its split with the pane 
   ])
 })
 
-story(
+test(
   "Layout.open before the app interface mounts waits, then reaches it with its options in call order",
   async ({ page }) => {
     const result = await page.evaluate(async (fixture) => {
@@ -312,7 +312,7 @@ story(
 )
 
 // `Layout.open` asks `opensBeside` whether a tab opens in a new pane beside the others by default.
-story(
+test(
   "a new tab opens beside only when the strip holds no such tab and another one shows outside the bottom pane",
   async ({ page }) => {
     const result = await page.evaluate(async (fixture) => {

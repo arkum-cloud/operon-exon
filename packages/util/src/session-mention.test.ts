@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test"
-import { extractSessionId, parseSessionMention, serializeSessionMention, sessionMentions } from "./session-mention.js"
+import {
+  extractSessionId,
+  parseSessionID,
+  parseSessionMention,
+  serializeSessionMention,
+  sessionMentions,
+} from "./session-mention.js"
 
 const id = "ses_0123456789abcdefghijklmnop"
 
@@ -40,4 +46,14 @@ test.each([
   null,
 ])("extractSessionId returns undefined for invalid formats: %s", (text) => {
   expect(extractSessionId(text as string)).toBeUndefined()
+})
+
+test("parseSessionID accepts raw IDs, mentions, whitespace-padded IDs, and rejects non-IDs", () => {
+  expect(parseSessionID(id)).toBe(id)
+  expect(parseSessionID(`  ${id}  `)).toBe(id)
+  expect(parseSessionID(`@session:${id}`)).toBe(id)
+  expect(parseSessionID("ses_12345678901234567")).toBe("ses_12345678901234567")
+  expect(parseSessionID("ses_short")).toBeUndefined()
+  expect(parseSessionID("ses_with spaces in the middle")).toBeUndefined()
+  expect(parseSessionID("hello")).toBeUndefined()
 })
