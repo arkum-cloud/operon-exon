@@ -1,0 +1,127 @@
+# CLI bridge: `claude` and `agy` turns inside exon
+
+Status: native in exon. The server plugin, the RPC contract and the GUI panel are covered by unit tests
+(`packages/core/src/cli-bridge`, `packages/core/src/plugin/cli.test.ts`, `packages/schema/test/cli.test.ts`,
+`packages/gui-plugins/src/cli-bridge/helpers.test.ts`). A built binary was verified to boot, expose the six `cli_*`
+tools in a session's tool definitions, answer `opencode.cli` (`conversations`, `runs`, `approvals`, `allowlist`) and
+serve a web bundle that contains the panel. The panel's clicks and the approval broker are **not verified end to
+end** against a live `claude` turn: the approval path needs a CLI that actually asks for a tool call.
+
+The bridge lets a session run _headless turns_ in the external `claude` (Claude Code) and `agy` (Antigravity) CLIs
+that the user already signed in to, so real work goes through a subscription instead of a per-token API. It is a
+Core plugin plus a built-in GUI panel; there is no external plugin in `~/.config/opencode`.
+
+## Code paths
+
+| What                                               | Where                                                                              |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Contract: `Cli.Definition`, `Conversation`, …      | `packages/schema/src/cli.ts`                                                       |
+| Resume command shared by the adapter and the panel | `packages/schema/src/cli.ts` (`ResumeSpec`, `shellQuote`, `resumeCommand`)         |
+| Server plugin (tools, RPC, mirror, notify)         | `packages/core/src/plugin/cli.ts`                                                  |
+| Registration in the Core plugin list               | `packages/core/src/plugin/internal.ts` (`pre`, after `GoalPlugin`)                 |
+| Turn launcher per CLI                              | `packages/core/src/cli-bridge/adapters.ts`                                         |
+| Run registry, settle hook                          | `packages/core/src/cli-bridge/registry.ts`                                         |
+| Conversations, transcripts, grants                 | `packages/core/src/cli-bridge/store.ts`                                            |
+| Approval broker and shim                           | `packages/core/src/cli-bridge/permissions.ts`, `permission-mcp.ts`                 |
+| Mirror and notice text                             | `packages/core/src/cli-bridge/mirror.ts`, `notify.ts`                              |
+| GUI panel                                          | `packages/gui-plugins/src/cli-bridge/` (`panel.tsx`, `renderer.tsx`, `helpers.ts`) |
+| Built-in registration                              | `packages/gui-plugins/src/renderer.ts`, `packages/gui-plugins/src/main.ts`         |
+
+## Build and install
+
+The bridge is compiled into the binary: the server plugin into the Bun bundle, the panel into the web app archive
+that `build.ts` embeds through `buildAppArchive`. A local build must pin the release-like version, or the script
+derives a preview channel from the current branch:
+
+```bash
+cd packages/cli
+OPENCODE_CLI_NAME=exon OPENCODE_VERSION=2.4.6-exon.1 bun run script/build.ts --single
+```
+
+Without `OPENCODE_VERSION` the binary reports `v0.0.0-<branch>-<timestamp>` and takes the preview channel, which the
+fork's release workflow never ships (`operon-exon-release.yml` always sets `OPENCODE_VERSION`). The output is
+`dist/cli-linux-x64/bin/exon`, alongside `opencode` and `operon-exon`, which `build.ts` writes as copies of the same
+bytes.
+
+Installing is replacing the single file `~/.opencode/bin/exon`; `~/.opencode/bin/opencode` and `~/.local/bin/exon`
+are symlinks to it. The server keeps the old inode until it restarts, so the swap is safe while it runs, and the
+in-memory runs of the old process die with it.
+
+## What exists
+
+Server side:
+
+- Tools `cli_list`, `cli_start`, `cli_send`, `cli_status`, `cli_logs`, `cli_close`, namespace `cli`, outside Code
+  Mode (`codemode: false`) because a turn outlives one script call.
+- RPC `opencode.cli` with `runs`, `conversations`, `approvals`, `decide`, `revokeAllow`, `transcript`, `send`,
+  `allowlist`, `close`, and the `changed` event.
+- A turn started with `cli_start` / `cli_send` mirrors itself into an OpenCode session (when `mirror` is not false)
+  and notifies `parentSessionID` when it does not block.
+
+GUI side:
+
+- Built-in panel `cli-bridge:main`, side region, transient, mobile tab `terminal`, command "Sessions CLI" (palette,
+  View category) that toggles the tab. One tab for the session's side region.
+- The list shows one row per recorded conversation: CLI, model, folder and id, last turn (relative time, status,
+  cost, error), and the actions _Session_ (the mirror session, when the conversation has one) and _Resume_ (copies
+  `Cli.resumeCommand`).
+- Opening a row shows the transcript, the approvals of that conversation, the permanent grants, and a composer that
+  starts a new turn. `Arrêter` / `Stop` kills the running turn with `close({ kill: true })`.
+
+## Invariants
+
+- **Runs are in memory, conversations are stored.** A run snapshot, its answer tail and its logs disappear when the
+  server restarts; the conversation, its last status/cost/error and its transcript survive. Why: a run holds live
+  child processes and file handles that cannot be serialized, while the resume id is what matters after a restart.
+- **A turn started from the panel writes no mirror message and sends no notice.** The RPC `send` builds its turn with
+  `notify: false` and no mirror session, so only the transcript and the conversation change. Why: a person watching
+  the panel does not need a second session per turn. Turns started through `cli_start` / `cli_send` keep the mirror
+  and the notice.
+- **Approvals are polled, conversations follow events.** The panel re-reads approvals and grants every 1.5 s and
+  everything else on the RPC's `changed`. Why: the broker answers the CLI's loopback requests from a shim and has no
+  handle on the RPC events, so the arrival of a request cannot publish `changed`; `decide` and `revokeAllow` do
+  publish it after they run.
+- **`full` bypasses the broker.** A turn with `permission: "full"` never gets an approval config, and without a
+  usable shim (`ensurePermissionMcp` / `ensureMcpConfig` throws) a non-`full` turn also runs with the plain
+  permission mode. Why: approvals are a convenience layered on the CLI's own modes; losing them must not fail a turn.
+  The panel sends `permission: "edits"`, so a `claude` turn asks before a shell command when the shim is in place.
+- **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
+  is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
+  Why: a copied command that drifts from the launcher is a silent lie.
+- **The panel reads the location's RPC instance.** Every call passes
+  `{ location: { directory: props.session.directory } }` because the plugin instance is per location; without it the
+  call reaches whichever instance the client defaults to.
+
+## Bounds
+
+`store.ts` keeps at most 200 conversations and 200 turns per conversation, clips a stored prompt or answer to 64 KiB
+and a stored error to 300 characters. Above 200 conversations the oldest by `updatedAt` are evicted with their
+transcript.
+
+## Failure modes
+
+| Symptom                                                                                  | Cause                                                                    |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `unknown conversation: <id>`                                                             | RPC `send` on an id the store never recorded or already evicted.         |
+| `run not found: <id>`                                                                    | `cli_status`, `cli_logs`, `cli_close` or RPC `close` after a restart.    |
+| `cwd is not a directory: <path>`                                                         | `cli_start` / `cli_send` with a `cwd` that does not exist.               |
+| `prompt must be a non-empty string`                                                      | An empty prompt reaches `buildTurnRequest`.                              |
+| `permission must be safe, edits or full`                                                 | A `permission` value outside `Cli.Permission`.                           |
+| `unknown cli: <name>; known: claude, agy`                                                | `cli` outside `Cli.CliName`.                                             |
+| `unknown conversationId; pass cli to continue a conversation this plugin did not record` | `cli_send` on an unknown conversation without `cli`.                     |
+| `the turn settled without a result`                                                      | The child exited without producing a result (rare; read `cli_logs`).     |
+| `<what> timed out after <n> s` (panel)                                                   | The server did not answer a panel call in time; `<what>` names the call. |
+| A copied resume command fails in the terminal                                            | The CLI stores conversations in its own home, not per project.           |
+
+## Known limits
+
+- **Runs are lost on restart.** The panel's `changed` subscription and approval poll recover, but a turn that was
+  running at restart leaves `composer.failed` / "Impossible de démarrer le tour" in the pane until the next send.
+- **Approval latency up to 1.5 s.** A request can take a second to appear; a request that expires before the poll
+  reads it answers `{ ok: false }`, which the panel reports as "Décision non appliquée".
+- **No approval for `agy`.** The broker is wired for the `claude` MCP shim only; an `agy` turn uses its own
+  permission mode and never appears in the approvals list.
+- **One tab per session.** The panel is not a per-conversation tab; the open conversation is window state and is lost
+  when the panel closes.
+- **The transcript is per conversation, not per session.** A conversation started outside exon (no stored entry)
+  appears only after a turn the bridge ran, because conversations are recorded on settle.
