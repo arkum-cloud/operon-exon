@@ -36,6 +36,8 @@ interface RunRecord {
   settled: boolean
   state: "running" | TurnStatus
   result?: TurnResult
+  /** Runs once, when this run settles; set by the caller that started it. */
+  onSettled?: (result: TurnResult) => Effect.Effect<void>
   scope: Scope.Closeable
   deferred: Deferred.Deferred<TurnResult>
   conversationId?: string
@@ -113,6 +115,8 @@ export function approvalEnv(
 
 export interface StartOptions {
   wait?: boolean
+  /** Runs when this run settles, whatever `wait` says. */
+  onSettled?: (result: TurnResult) => Effect.Effect<void>
 }
 
 export interface StartResult {
@@ -193,17 +197,12 @@ function doSettle(record: RunRecord, status: TurnStatus, extraError?: string): T
 // Run Effect — spawns child and processes its streams
 // ---------------------------------------------------------------------------
 
-function makeRunEffect(
-  environment: Environment.Interface,
-  record: RunRecord,
-  onSettled: ((r: TurnResult) => Effect.Effect<void>) | undefined,
-  terminate: () => Effect.Effect<void>,
-) {
+function makeRunEffect(environment: Environment.Interface, record: RunRecord, terminate: () => Effect.Effect<void>) {
   return Effect.gen(function* () {
     const adapter = getAdapter(record.req.cli)
     if (!adapter) {
       const result = doSettle(record, "error", `unknown cli: ${record.req.cli}`)
-      if (onSettled !== undefined) yield* onSettled(result)
+      if (record.onSettled !== undefined) yield* record.onSettled(result)
       return
     }
 
@@ -241,7 +240,7 @@ function makeRunEffect(
     )
     if (Exit.isFailure(spawnExit)) {
       const result = doSettle(record, "error", "failed to spawn process")
-      if (onSettled !== undefined) yield* onSettled(result)
+      if (record.onSettled !== undefined) yield* record.onSettled(result)
       return
     }
     const handle = spawnExit.value
@@ -295,14 +294,14 @@ function makeRunEffect(
     if (!record.settled) {
       if (raced === "timeout") {
         const result = doSettle(record, "timeout", `timed out after ${record.req.timeoutMs} ms`)
-        if (onSettled !== undefined) yield* onSettled(result)
+        if (record.onSettled !== undefined) yield* record.onSettled(result)
         // A timed-out child is still alive: closing the run scope sends SIGTERM and
         // escalates to SIGKILL after `FORCE_KILL`, like the reference `escalate`.
         yield* terminate()
       } else {
         const status: TurnStatus = record.acc.done && !record.acc.error ? "completed" : "error"
         const result = doSettle(record, status)
-        if (onSettled !== undefined) yield* onSettled(result)
+        if (record.onSettled !== undefined) yield* record.onSettled(result)
         if (status === "error") yield* terminate()
       }
     }
@@ -313,10 +312,8 @@ function makeRunEffect(
 // Layer
 // ---------------------------------------------------------------------------
 
-/** Creates the registry layer. `onSettled` runs for every `wait:false` run when it ends. */
-export function makeLayer(
-  onSettled?: (result: TurnResult) => Effect.Effect<void>,
-): Layer.Layer<Runs, never, Environment.Service> {
+/** Creates the registry layer. A run is observed through the `onSettled` given to its `start`. */
+export function makeLayer(): Layer.Layer<Runs, never, Environment.Service> {
   return Layer.effect(
     Runs,
     Effect.gen(function* () {
@@ -352,13 +349,15 @@ export function makeLayer(
             state: "running",
             scope: runScope,
             deferred,
+            ...(options?.onSettled !== undefined ? { onSettled: options.onSettled } : {}),
           }
           records.set(runId, record)
           evictFinished(records, MAX_FINISHED)
 
-          yield* makeRunEffect(environment, record, options?.wait ? undefined : onSettled, () =>
-            terminate(record),
-          ).pipe(Scope.provide(runScope), Effect.forkIn(runScope, { startImmediately: true }))
+          yield* makeRunEffect(environment, record, () => terminate(record)).pipe(
+            Scope.provide(runScope),
+            Effect.forkIn(runScope, { startImmediately: true }),
+          )
 
           if (options?.wait) {
             const result = yield* Deferred.await(deferred)
@@ -396,7 +395,7 @@ export function makeLayer(
           if (!record) return undefined
           if (kill && !record.settled) {
             const result = doSettle(record, "killed", "killed on request")
-            if (onSettled !== undefined) yield* onSettled(result)
+            if (record.onSettled !== undefined) yield* record.onSettled(result)
             yield* terminate(record)
           }
           return { runId: record.runId, state: record.state }
