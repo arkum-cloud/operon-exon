@@ -1,0 +1,199 @@
+import { describe, expect, test } from "bun:test"
+import { Deferred, Effect, Scope } from "effect"
+import { buildSnapshot, evictFinished, tailText } from "./registry.js"
+import { emptyAccumulator } from "./types.js"
+import type { TurnRequest, TurnResult, TurnStatus } from "./types.js"
+
+// ---------------------------------------------------------------------------
+// Helpers for constructing RunRecord-like objects (structural duck-typing)
+// ---------------------------------------------------------------------------
+
+async function makeDeferred() {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* Deferred.make<TurnResult>()
+    }),
+  )
+}
+
+async function makeScope() {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const scope = yield* Scope.make()
+      return scope
+    }),
+  )
+}
+
+function makeReq(overrides: Partial<TurnRequest> = {}): TurnRequest {
+  return {
+    cli: "claude",
+    prompt: "hi",
+    cwd: "/repo",
+    permission: "edits",
+    timeoutMs: 60_000,
+    ...overrides,
+  }
+}
+
+async function makeRecord(
+  overrides: {
+    settled?: boolean
+    state?: "running" | TurnStatus
+    startedAt?: number
+    result?: TurnResult
+    stderrText?: string
+    conversationId?: string
+  } = {},
+) {
+  const deferred = await makeDeferred()
+  const scope = await makeScope()
+  return {
+    runId: "run_test01",
+    req: makeReq(),
+    startedAt: overrides.startedAt ?? Date.now() - 500,
+    acc: emptyAccumulator(),
+    stderr: overrides.stderrText ?? "",
+    exitCode: null as number | null,
+    settled: overrides.settled ?? false,
+    state: (overrides.state ?? "running") as "running" | TurnStatus,
+    result: overrides.result,
+    scope,
+    deferred,
+    conversationId: overrides.conversationId,
+    handle: undefined,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// tailText
+// ---------------------------------------------------------------------------
+
+describe("tailText", () => {
+  test("returns text unchanged when at or below max", () => {
+    expect(tailText("abc", 10)).toBe("abc")
+    expect(tailText("abc", 3)).toBe("abc")
+  })
+
+  test("returns tail with omission prefix when exceeds max", () => {
+    const result = tailText("abcdefgh", 4)
+    expect(result).toContain("4 earlier characters omitted")
+    expect(result.endsWith("efgh")).toBe(true)
+  })
+
+  test("empty string returns empty string", () => {
+    expect(tailText("", 100)).toBe("")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// buildSnapshot
+// ---------------------------------------------------------------------------
+
+describe("buildSnapshot", () => {
+  test("running record has state running and computed durationMs", async () => {
+    const record = await makeRecord({ state: "running", startedAt: Date.now() - 200 })
+    const snap = buildSnapshot(record)
+    expect(snap.runId).toBe("run_test01")
+    expect(snap.state).toBe("running")
+    expect(snap.durationMs).toBeGreaterThanOrEqual(0)
+    expect(snap.exitCode).toBeNull()
+  })
+
+  test("settled record uses result.durationMs", async () => {
+    const result: TurnResult = {
+      runId: "run_test01",
+      cli: "claude",
+      status: "completed",
+      text: "hello",
+      durationMs: 1234,
+      exitCode: 0,
+    }
+    const record = await makeRecord({ settled: true, state: "completed", result })
+    const snap = buildSnapshot(record)
+    expect(snap.state).toBe("completed")
+    expect(snap.durationMs).toBe(1234)
+  })
+
+  test("textTail reflects accumulated answer", async () => {
+    const record = await makeRecord()
+    record.acc.answer = "a".repeat(5000)
+    const snap = buildSnapshot(record)
+    expect(snap.textTail.length).toBeLessThanOrEqual(4100) // allow for prefix
+    expect(snap.answerChars).toBe(5000)
+  })
+
+  test("stderrTail reflects stderr content", async () => {
+    const record = await makeRecord({ stderrText: "some error output" })
+    const snap = buildSnapshot(record)
+    expect(snap.stderrTail).toBe("some error output")
+  })
+
+  test("conversationId from acc takes precedence over record field", async () => {
+    const record = await makeRecord({ conversationId: "fallback" })
+    record.acc.conversationId = "from-acc"
+    const snap = buildSnapshot(record)
+    expect(snap.conversationId).toBe("from-acc")
+  })
+
+  test("conversationId falls back to record field when acc has none", async () => {
+    const record = await makeRecord({ conversationId: "record-cid" })
+    const snap = buildSnapshot(record)
+    expect(snap.conversationId).toBe("record-cid")
+  })
+
+  test("notes is undefined when empty", async () => {
+    const record = await makeRecord()
+    const snap = buildSnapshot(record)
+    expect(snap.notes).toBeUndefined()
+  })
+
+  test("notes is populated when acc has notes", async () => {
+    const record = await makeRecord()
+    record.acc.notes.push("truncated")
+    const snap = buildSnapshot(record)
+    expect(snap.notes).toEqual(["truncated"])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// evictFinished
+// ---------------------------------------------------------------------------
+
+describe("evictFinished", () => {
+  test("does nothing when finished count is at or below max", async () => {
+    const records = new Map<string, Awaited<ReturnType<typeof makeRecord>>>()
+    const r = await makeRecord({ settled: true })
+    records.set("r1", r)
+    evictFinished(records, 2)
+    expect(records.size).toBe(1)
+  })
+
+  test("evicts oldest finished runs when above max", async () => {
+    const records = new Map<string, Awaited<ReturnType<typeof makeRecord>>>()
+    for (let i = 0; i < 5; i++) {
+      const r = await makeRecord({ settled: true, startedAt: i * 1000 })
+      records.set(`r${i}`, r)
+    }
+    // Max of 3 finished: should keep r2, r3, r4 (newest 3).
+    evictFinished(records, 3)
+    expect(records.size).toBe(3)
+    expect(records.has("r0")).toBe(false)
+    expect(records.has("r1")).toBe(false)
+    expect(records.has("r4")).toBe(true)
+  })
+
+  test("running (unsettled) records are never evicted", async () => {
+    const records = new Map<string, Awaited<ReturnType<typeof makeRecord>>>()
+    for (let i = 0; i < 3; i++) {
+      const r = await makeRecord({ settled: true, startedAt: i * 1000 })
+      records.set(`finished${i}`, r)
+    }
+    const running = await makeRecord({ settled: false, startedAt: 0 })
+    records.set("running", running)
+    // Max of 1 finished: evicts 2 finished, never the running one.
+    evictFinished(records, 1)
+    expect(records.has("running")).toBe(true)
+    expect(records.size).toBe(2) // 1 kept finished + 1 running
+  })
+})
