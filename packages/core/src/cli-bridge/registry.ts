@@ -128,7 +128,7 @@ export class Runs extends Context.Service<Runs, RunsService>()("CliBridge.Runs")
 
 function doSettle(record: RunRecord, status: TurnStatus, extraError?: string): TurnResult {
   // Idempotent: racing paths (stdout-close, timeout, kill) may all attempt to settle.
-  if (record.settled) return record.result!  // SAFETY: result is set together with settled.
+  if (record.settled) return record.result! // SAFETY: result is set together with settled.
   record.settled = true
   record.state = status
 
@@ -177,14 +177,14 @@ function doSettle(record: RunRecord, status: TurnStatus, extraError?: string): T
 function makeRunEffect(
   environment: Environment.Interface,
   record: RunRecord,
-  onSettled: ((r: TurnResult) => void) | undefined,
+  onSettled: ((r: TurnResult) => Effect.Effect<void>) | undefined,
   terminate: () => Effect.Effect<void>,
 ) {
   return Effect.gen(function* () {
     const adapter = getAdapter(record.req.cli)
     if (!adapter) {
       const result = doSettle(record, "error", `unknown cli: ${record.req.cli}`)
-      onSettled?.(result)
+      if (onSettled !== undefined) yield* onSettled(result)
       return
     }
 
@@ -210,7 +210,7 @@ function makeRunEffect(
     )
     if (Exit.isFailure(spawnExit)) {
       const result = doSettle(record, "error", "failed to spawn process")
-      onSettled?.(result)
+      if (onSettled !== undefined) yield* onSettled(result)
       return
     }
     const handle = spawnExit.value
@@ -264,14 +264,14 @@ function makeRunEffect(
     if (!record.settled) {
       if (raced === "timeout") {
         const result = doSettle(record, "timeout", `timed out after ${record.req.timeoutMs} ms`)
-        onSettled?.(result)
+        if (onSettled !== undefined) yield* onSettled(result)
         // A timed-out child is still alive: closing the run scope sends SIGTERM and
         // escalates to SIGKILL after `FORCE_KILL`, like the reference `escalate`.
         yield* terminate()
       } else {
         const status: TurnStatus = record.acc.done && !record.acc.error ? "completed" : "error"
         const result = doSettle(record, status)
-        onSettled?.(result)
+        if (onSettled !== undefined) yield* onSettled(result)
         if (status === "error") yield* terminate()
       }
     }
@@ -282,8 +282,10 @@ function makeRunEffect(
 // Layer
 // ---------------------------------------------------------------------------
 
-/** Creates the registry layer. `onSettled` fires for every `wait:false` run when it ends. */
-export function makeLayer(onSettled?: (result: TurnResult) => void): Layer.Layer<Runs, never, Environment.Service> {
+/** Creates the registry layer. `onSettled` runs for every `wait:false` run when it ends. */
+export function makeLayer(
+  onSettled?: (result: TurnResult) => Effect.Effect<void>,
+): Layer.Layer<Runs, never, Environment.Service> {
   return Layer.effect(
     Runs,
     Effect.gen(function* () {
@@ -325,10 +327,7 @@ export function makeLayer(onSettled?: (result: TurnResult) => void): Layer.Layer
 
           yield* makeRunEffect(environment, record, options?.wait ? undefined : onSettled, () =>
             terminate(record),
-          ).pipe(
-            Scope.provide(runScope),
-            Effect.forkIn(runScope, { startImmediately: true }),
-          )
+          ).pipe(Scope.provide(runScope), Effect.forkIn(runScope, { startImmediately: true }))
 
           if (options?.wait) {
             const result = yield* Deferred.await(deferred)
@@ -366,14 +365,13 @@ export function makeLayer(onSettled?: (result: TurnResult) => void): Layer.Layer
           if (!record) return undefined
           if (kill && !record.settled) {
             const result = doSettle(record, "killed", "killed on request")
-            onSettled?.(result)
+            if (onSettled !== undefined) yield* onSettled(result)
             yield* terminate(record)
           }
           return { runId: record.runId, state: record.state }
         })
 
-      const snapshots: RunsService["snapshots"] = () =>
-        Effect.sync(() => [...records.values()].map(buildSnapshot))
+      const snapshots: RunsService["snapshots"] = () => Effect.sync(() => [...records.values()].map(buildSnapshot))
 
       return Runs.of({ start, status, logs, close, snapshots })
     }),
