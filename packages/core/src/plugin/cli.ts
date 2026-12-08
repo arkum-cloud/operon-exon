@@ -152,6 +152,9 @@ function toConversation(entry: { id: string } & ConversationEntry): Cli.Conversa
     ...(entry.model !== undefined ? { model: entry.model } : {}),
     ...(entry.sessionID !== undefined ? { sessionID: entry.sessionID } : {}),
     ...(entry.title !== undefined ? { title: entry.title } : {}),
+    ...(entry.lastStatus !== undefined ? { lastStatus: entry.lastStatus } : {}),
+    ...(entry.lastCostUsd !== undefined ? { lastCostUsd: entry.lastCostUsd } : {}),
+    ...(entry.lastError !== undefined ? { lastError: entry.lastError } : {}),
   }
 }
 

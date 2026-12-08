@@ -1,3 +1,4 @@
+import { Cli } from "@opencode/schema/cli"
 import { randomUUID } from "node:crypto"
 import type {
   Accumulator,
@@ -9,11 +10,6 @@ import type {
   TurnRequest,
   Usage,
 } from "./types.js"
-
-const RESUME_FLAG: Record<CliName, string> = {
-  claude: "--resume",
-  agy: "--conversation",
-}
 
 const CLAUDE_DEFAULT_MODEL = "claude-sonnet-4-6"
 
@@ -77,7 +73,7 @@ const claudeAdapter: Adapter = {
     const args = ["--print", "--output-format", "stream-json", "--verbose"]
 
     if (isResume) {
-      args.push(RESUME_FLAG.claude, conversationId)
+      args.push(Cli.ResumeSpec.claude.flag, conversationId)
     } else {
       args.push("--session-id", conversationId)
     }
@@ -154,7 +150,7 @@ const agyAdapter: Adapter = {
     }
 
     if (typeof req.conversationId === "string" && req.conversationId.length > 0) {
-      args.push(RESUME_FLAG.agy, req.conversationId)
+      args.push(Cli.ResumeSpec.agy.flag, req.conversationId)
     }
 
     const prepared: PreparedTurn = { args, stdin: null }

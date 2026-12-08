@@ -13,6 +13,26 @@ export const Permission = Schema.Literals(["safe", "edits", "full"])
 export type Permission = typeof Permission.Type
 
 /**
+ * How each CLI is resumed outside the bridge: the binary to run and the flag taking a conversation id.
+ * The bridge passes the same flag to the child, and the panel copies the command that reopens a conversation.
+ */
+export const ResumeSpec: Record<CliName, { readonly bin: string; readonly flag: string }> = {
+  claude: { bin: "claude", flag: "--resume" },
+  agy: { bin: "agy", flag: "--conversation" },
+}
+
+/** Quotes `value` for a POSIX shell when it holds anything beyond safe characters. */
+export function shellQuote(value: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'"
+}
+
+/** A shell command that resumes `conversationId` in `cwd`, for a person to paste into a terminal. */
+export function resumeCommand(cli: CliName, cwd: string, conversationId: string): string {
+  const spec = ResumeSpec[cli]
+  return `cd ${shellQuote(cwd)} && ${spec.bin} ${spec.flag} ${shellQuote(conversationId)}`
+}
+
+/**
  * All states a run can be in. `running` is the in-flight state; the rest are terminal.
  * `killed` means the run was stopped on request; `cancelled` is never stored here (it lives
  * only in conversation history via `mapTurnStatus`).
@@ -57,6 +77,10 @@ export const RunSnapshot = Schema.Struct({
   notes: optional(Schema.Array(Schema.String)),
 }).annotate({ identifier: "Cli.RunSnapshot" })
 
+/** Terminal status as recorded in conversation history. `killed` becomes `cancelled`. */
+export const LastStatus = Schema.Literals(["completed", "error", "timeout", "cancelled"])
+export type LastStatus = typeof LastStatus.Type
+
 /** A stored CLI conversation that can be resumed. */
 export interface Conversation extends Schema.Schema.Type<typeof Conversation> {}
 export const Conversation = Schema.Struct({
@@ -74,11 +98,13 @@ export const Conversation = Schema.Struct({
   title: optional(Schema.String),
   /** Milliseconds since epoch of the last turn. */
   updatedAt: Schema.Number,
+  /** How the conversation's last turn ended. */
+  lastStatus: optional(LastStatus),
+  /** Monetary cost of the last turn in US dollars, when reported. */
+  lastCostUsd: optional(Schema.Number),
+  /** Error the CLI reported for the last turn, when it failed. */
+  lastError: optional(Schema.String),
 }).annotate({ identifier: "Cli.Conversation" })
-
-/** Terminal status as recorded in conversation history. `killed` becomes `cancelled`. */
-export const LastStatus = Schema.Literals(["completed", "error", "timeout", "cancelled"])
-export type LastStatus = typeof LastStatus.Type
 
 /** One recorded turn appended to a conversation's transcript. */
 export interface Turn extends Schema.Schema.Type<typeof Turn> {}
@@ -203,9 +229,7 @@ export const Definition = Rpc.define({
      * `kill: false` (default) only reads the current state.
      */
     close: {
-      input: Schema.toStandardSchemaV1(
-        Schema.Struct({ runId: Schema.String, kill: optional(Schema.Boolean) }),
-      ),
+      input: Schema.toStandardSchemaV1(Schema.Struct({ runId: Schema.String, kill: optional(Schema.Boolean) })),
       output: Schema.toStandardSchemaV1(Schema.Struct({ runId: Schema.String, state: RunState })),
     },
   },
