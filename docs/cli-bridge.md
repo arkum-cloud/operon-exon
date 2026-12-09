@@ -103,13 +103,13 @@ GUI side:
   passes the shim path as an argument to itself, so `exon` treats it as a working directory and the MCP server never
   connects — the CLI then fails each tool call instead of asking. `node` is preferred because a plain install has it,
   while `bun` may live off `PATH`.
-- **The completion notice is a real prompt, tagged as one.** `notifyLaunch` posts the notice as a `user` prompt
-  carrying `metadata: { cliBridge: { notice: true } }`, because a queued prompt is what wakes the caller when an
-  async turn ends. The metadata is what keeps it honest: the composer row renders it without steer, edit or removal,
-  and the transcript labels it `cli-bridge`, so nobody mistakes it for a typed follow-up. Why not `session.synthetic`:
-  a synthetic message with `resume: false` never wakes the caller, which is the whole point of the notice. A killed
-  run sends no notice, because the caller aborted it and already knows; the transcript and the mirror message are
-  still written.
+- **The completion notice is a synthetic session message.** `notifyLaunch` posts a synthetic with
+  `description: "cli-bridge"` and `delivery: "queue"`; `resume` defaults to `true`, which is what wakes the caller,
+  while `resume: false` (used by `say()` for mirror messages) would leave it asleep. A non-empty `description` makes
+  the timeline render it as a notice instead of a user bubble, so it needs no composer special case and no metadata
+  tag. A killed run sends no notice, because the caller aborted it and already knows; the transcript and the mirror
+  message are still written. The composer and the transcript still understand the older `metadata.cliBridge.notice`
+  prompt, for messages stored before this change, but nothing produces it anymore.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.

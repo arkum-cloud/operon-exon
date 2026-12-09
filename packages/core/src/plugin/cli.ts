@@ -285,13 +285,14 @@ export const Plugin = define({
         if (result.costUsd !== undefined) notice.costUsd = result.costUsd
         if (result.conversationId !== undefined) notice.conversationId = result.conversationId
         if (result.error !== undefined) notice.error = result.error
-        // The notice wakes the caller, so it is a real prompt; the metadata is what tells the composer it is a
-        // completion notice and not a typed follow-up, so the queue row offers no steer, edit or removal.
-        yield* ctx.session.prompt({
+        // Session.synthetic calls execution.wake unless resume === false, so the default wakes the caller;
+        // a non-empty description makes the timeline render it as a notice instead of a user bubble (isNotice
+        // in packages/session-ui/src/timeline-next/projection.ts), so it needs no composer special case.
+        yield* ctx.session.synthetic({
           sessionID,
           text: buildNotice(notice),
+          description: "cli-bridge",
           delivery: "queue",
-          metadata: { cliBridge: { notice: true } },
         })
       })
 
