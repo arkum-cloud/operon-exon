@@ -126,10 +126,13 @@ GUI side:
   `Stop` calls `close({ runId, kill: true })`. A run started from the panel through `send` has no origin session and
   shows nothing. The strip reads memory only: it disappears when the server restarts, and it renders nothing when the
   `runs` call fails, because a missing plugin must not break the composer.
-  **Verified on the rebuilt binary**: `POST /api/rpc/opencode.cli/runs` at the session's location answered a real
-  `wait: false` turn with `{ runId, state: "running", startedAt, originSessionID: "ses_…" }`, which is exactly what
-  `runningCliRuns` keeps. **Not verified**: the pill was never observed in a browser, and `Stop` was not fired at a live
-  run; both go through the same RPC the GUI panel already uses.
+  **Verified live on the rebuilt binary.** `POST /api/rpc/opencode.cli/runs` at the session's location answered a real
+  `wait: false` turn with `{ runId, state: "running", startedAt, originSessionID: "ses_…" }`, exactly what
+  `runningCliRuns` keeps; the pill (cli name, ticking elapsed time, Stop) was then observed in the calling session's
+  composer while that turn ran, and its completion notice came back as a steer 39 s later. `close({ runId, kill: true })`
+  against a live run answered `state: "killed"` with error `killed on request` and posted no notice — that is the call the
+  Stop button makes, though the button itself was not clicked in the UI. One browser caveat: the web bundle ships inside
+  the binary, so a tab opened before a rebuild keeps running the old JS and shows no strip; reload it after installing.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.
