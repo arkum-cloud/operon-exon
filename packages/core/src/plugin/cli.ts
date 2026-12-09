@@ -12,6 +12,7 @@ import { Context, Duration, Effect, Exit, Layer, Schema } from "effect"
 import { ChildProcess } from "effect/process"
 import { statSync } from "node:fs"
 import path from "node:path"
+import { Bus } from "../bus.js"
 import { ADAPTERS, getAdapter } from "../cli-bridge/adapters.js"
 import { mirrorTitle, turnCloseText, turnOpenText } from "../cli-bridge/mirror.js"
 import { buildNotice, createDeduper, shouldNotify } from "../cli-bridge/notify.js"
@@ -24,6 +25,7 @@ import { createStore, entryFromTurnResult } from "../cli-bridge/store.js"
 import type { ConversationEntry } from "../cli-bridge/store.js"
 import { mapTurnStatus } from "../cli-bridge/types.js"
 import type { CliName, Permission, TurnRequest, TurnResult } from "../cli-bridge/types.js"
+import { SessionEvent } from "../session/event.js"
 
 // ---------------------------------------------------------------------------
 // Bounds
@@ -191,6 +193,7 @@ export const Plugin = define({
   id: "opencode.cli-bridge",
   effect: Effect.fn("CliBridgePlugin")(function* (ctx) {
     const processes = yield* AppProcess.Service
+    const bus = yield* Bus.Service
 
     const store = createStore(ctx.storage)
     yield* store.load
@@ -236,8 +239,11 @@ export const Plugin = define({
           Effect.asVoid,
         )
 
+    // The mirror session never runs a turn of its own, so a queued or steered inbox item would never be promoted and
+    // its page would stay empty. The synthetic event is appended straight to the transcript instead: visible at once,
+    // and it starts nothing.
     const say = (sessionID: Session.ID, text: string, description: string) =>
-      ctx.session.synthetic({ sessionID, text, description, resume: false, delivery: "queue" })
+      bus.publish(SessionEvent.Synthetic, { sessionID, text, description })
 
     const liveSessionID = (value: string | undefined): Effect.Effect<Session.ID | undefined> =>
       Effect.gen(function* () {

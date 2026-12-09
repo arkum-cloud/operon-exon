@@ -75,6 +75,11 @@ GUI side:
 
 - Built-in panel `cli-bridge:main`, side region, transient, mobile tab `terminal`, command "Sessions CLI" (palette,
   View category) that toggles the tab. One tab for the session's side region.
+- The panel is transient, so its tab appears in the panel list only once that tab is already open. A
+  `session.panel` `MenuItem` (terminal icon, order 60, `opened` read from the layout) therefore fills the side
+  region's `+` menu, which is the only way to reach it without knowing the command. It contributes nothing while no
+  session is routed, because the panel needs that session's directory. The entry is labelled with the language's tab
+  title — `CLI sessions` in English, `Sessions CLI` in French — so the menu and the tab never disagree.
 - The list shows one row per recorded conversation: CLI, model, folder and id, last turn (relative time, status,
   cost, error), and the actions _Session_ (the mirror session, when the conversation has one) and _Resume_ (copies
   `Cli.resumeCommand`).
@@ -112,8 +117,11 @@ GUI side:
   same trade-off `goal.ts` already makes for its continuations. A non-empty `description` makes the timeline render it
   as a notice instead of a user bubble, so it needs no composer special case and no metadata tag. A killed run sends no
   notice, because the caller aborted it and already knows; the transcript and the mirror message are still written.
-  `say()` writes the mirror messages with `resume: false` and `delivery: "queue"`: they must not wake anything, so they
-  are delivered (as input) only when the session next reaches an idle boundary. The composer and the transcript still
+  `say()` appends the mirror messages by publishing `SessionEvent.Synthetic`, not through the inbox: a mirror session
+  never runs a turn of its own, so an inbox item with `resume: false` was never promoted and the mirror page stayed
+  empty while its text sat in `session_inbox` (`delivery: "queue"`). The event writes the row straight into the
+  transcript, so the prompt and the result are readable as soon as the mirror session is opened, and nothing wakes.
+  The composer and the transcript still
   understand the older `metadata.cliBridge.notice` prompt, for messages stored before this change, but nothing produces
   it anymore. Verified live on the rebuilt binary: a `wait: false` turn admitted its notice as a `steer` row at
   `enqueued_seq` 7290 while the session was mid-turn, and the row became a `synthetic` `session_message` two steps
@@ -132,15 +140,21 @@ GUI side:
   open so the list updates through `changed`. A run started from the panel through `send` has no origin session and
   shows nothing. The pill reads memory only: it disappears on server restart and renders nothing when the `runs` call
   fails, so a missing plugin does not break the composer.
-  **Verified live on the rebuilt binary** (the previous single-pill shape): `POST /api/rpc/opencode.cli/runs` at the
-  session's location answered a real `wait: false` turn with `{ runId, state: "running", startedAt, originSessionID:
-  "ses_…" }`, exactly what `runningCliRuns` keeps; the pill was observed in the calling session's composer while that
-  turn ran. `close({ runId, kill: true })` against a live run answered `state: "killed"` with error `killed on
-  request` and posted no notice — that is the call the Stop button makes, though the button itself was not clicked in
-  the UI. **Not verified in a browser:** the popover interaction (opening, row click, close-on-navigate) and the
-  mirror-session navigation require the rebuilt binary and a connected browser session; the run-strip shape and the
-  `close` RPC were verified, the popover was not. One browser caveat: the web bundle ships inside the binary, so a
-  tab opened before a rebuild keeps running the old JS; reload it after installing.
+  **Verified live on the rebuilt binary.** `POST /api/rpc/opencode.cli/runs` at the session's location answered a real
+  `wait: false` turn with `{ runId, state: "running", startedAt, originSessionID: "ses_…", mirrorSessionID: "ses_…" }`,
+  exactly what `runningCliRuns` keeps; a second run of the same session was recorded alongside the first. In the
+  headless browser, on the session's page, the composer showed the pill (`1 cli turn running`, `claude`, a ticking
+  `10s`); clicking it opened the popover dialog `1 cli turn running` with one row, `Open the claude mirror session`,
+  reading `claude · Write a 2000-word essay about the history of cartography, p…` and its own `16s`, plus a
+  `Stop the claude turn` button; clicking that row changed the URL to
+  `/session/ses_da4ecf85cffei11mho3wHg1L3h`, the `mirrorSessionID` recorded by the runs RPC. The `+` menu of the side
+  region (`More panels`) listed `Terminal`, `Open file` and `CLI sessions`; choosing the last opened the panel as a
+  tab of the right-hand `Review and files` region with its filter box and its conversation table.
+  `close({ runId, kill: true })` against a live run answered `state: "killed"` with error `killed on request` and
+  posted no notice. **Not verified in the UI:** the Stop button itself was never clicked inside the popover, only the
+  same `close` RPC it calls; the popover's close-on-navigate and the `+N` badge for several simultaneous runs were not
+  exercised. One browser caveat: the web bundle ships inside the binary, so a tab opened before a rebuild keeps
+  running the old JS; reload it after installing.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.
