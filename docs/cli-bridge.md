@@ -70,6 +70,11 @@ Server side:
   `allowlist`, `close`, and the `changed` event.
 - A turn started with `cli_start` / `cli_send` mirrors itself into an OpenCode session (when `mirror` is not false)
   and notifies `parentSessionID` when it does not block.
+- **The mirror is a top-level session, not a subagent.** It is created without `parentID` and keeps the caller in
+  `metadata.cliBridge.originSessionID`. Why: the app resolves every session that has a parent to its root
+  (`route-sync.ts`, `deep-links/session.ts`), so a nested mirror could never be opened — the URL was accepted and the
+  root conversation rendered instead. Without the parent, the mirror opens on its own page and the shell's normal
+  `sessionHref` link works.
 
 GUI side:
 
@@ -132,8 +137,8 @@ GUI side:
   `enqueued_seq` 7290 while the session was mid-turn, and the row became a `synthetic` `session_message` two steps
   later with the inbox drained — where the earlier `queue` notice (enqueued 12:55:24) had stayed undelivered until the
   session went idle.
-- **Live run pill in the calling session's composer.** A non-blocking turn records `mirror.parentID` (the calling
-  session) as `originSessionID` and `mirror.sessionID` (from `openMirror`'s child session) as `mirrorSessionID` in
+- **Live run pill in the calling session's composer.** A non-blocking turn records `mirror.originID` (the calling
+  session) as `originSessionID` and `mirror.sessionID` (the mirror session) as `mirrorSessionID` in
   `RunRecord` and `RunSnapshot` — both passed to both `runs.start` calls in `launch`. The web app's `CliRunBar`
   component reads the `opencode.cli` RPC `runs` list, filters to running runs whose `originSessionID` matches and
   sorts them oldest-first, and subscribes to the `changed` event. It renders **one pill** (not one per run): the
@@ -151,15 +156,20 @@ GUI side:
   headless browser, on the session's page, the composer showed the pill (`1 cli turn running`, `claude`, a ticking
   `10s`); clicking it opened the popover dialog `1 cli turn running` with one row, `Open the claude mirror session`,
   reading `claude · Write a 2000-word essay about the history of cartography, p…` and its own `16s`, plus a
-  `Stop the claude turn` button; clicking that row changed the URL to
-  `/session/ses_da4ecf85cffei11mho3wHg1L3h`, the `mirrorSessionID` recorded by the runs RPC. The `+` menu of the side
-  region (`More panels`) listed `Terminal`, `Open file` and `CLI sessions`; choosing the last opened the panel as a
-  tab of the right-hand `Review and files` region with its filter box and its conversation table.
-  `close({ runId, kill: true })` against a live run answered `state: "killed"` with error `killed on request` and
-  posted no notice. **Not verified in the UI:** the Stop button itself was never clicked inside the popover, only the
-  same `close` RPC it calls; the popover's close-on-navigate and the `+N` badge for several simultaneous runs were not
-  exercised. One browser caveat: the web bundle ships inside the binary, so a tab opened before a rebuild keeps
-  running the old JS; reload it after installing.
+  `Stop the claude turn` button. The `+` menu of the side region (`More panels`) listed `Terminal`, `Open file` and
+  `CLI sessions`; choosing the last opened the panel as a tab of the right-hand `Review and files` region with its
+  filter box and its conversation table. `close({ runId, kill: true })` against a live run answered `state: "killed"`
+  with error `killed on request` and posted no notice. **Not verified in the UI:** the Stop button itself was never
+  clicked inside the popover, only the same `close` RPC it calls; the popover's close-on-navigate and the `+N` badge
+  for several simultaneous runs were not exercised. One browser caveat: the web bundle ships inside the binary, so a
+  tab opened before a rebuild keeps running the old JS; reload it after installing.
+  **The row could not open the mirror while it was nested.** Following the navigation outside the composer showed the
+  app's own rule: `route-sync.ts` (`rootSession`) and `deep-links/session.ts` (`resolveRootSessionID`) both walk a
+  session's `parentID` chain and open the root, so a URL for a child rendered the caller's conversation and the mirror
+  page never appeared. A manual `/session/<id>` (without the `/server/<base64 key>/` prefix) is not a route at all and
+  raises `Unrecognised route!`. Verified against a live mirror: `/server/…/session/ses_da48dbeadffe…` loaded the
+  caller's tab. After the top-level mirror change (see above), the row's normal `sessionHref` points at a root session;
+  **that navigation is not yet verified in the browser.**
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.

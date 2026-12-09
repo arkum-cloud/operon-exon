@@ -227,7 +227,8 @@ export const Plugin = define({
     type Mirror = {
       req: TurnRequest
       sessionID?: Session.ID
-      parentID?: Session.ID
+      /** The session that started the turn: it gets the completion notice and the run's origin. */
+      originID?: Session.ID
       notify: boolean
     }
 
@@ -312,8 +313,8 @@ export const Plugin = define({
         yield* say(mirror.sessionID, turnCloseText(result), "cli-bridge result").pipe(step("mirror"))
       }
       yield* broker.revokeRun(result.runId).pipe(step("revoke"))
-      if (mirror.notify && mirror.parentID !== undefined && shouldNotify(result.status)) {
-        yield* notifyLaunch(mirror.parentID, result).pipe(step("notify"))
+      if (mirror.notify && mirror.originID !== undefined && shouldNotify(result.status)) {
+        yield* notifyLaunch(mirror.originID, result).pipe(step("notify"))
       }
       yield* publishChanged.pipe(step("publish"))
     })
@@ -321,9 +322,9 @@ export const Plugin = define({
     const openMirror = Effect.fn("CliBridgePlugin.openMirror")(function* (
       input: TurnInput,
       req: TurnRequest,
-      parentID: Session.ID,
+      originID: Session.ID,
     ) {
-      const mirror: Mirror = { req, parentID, notify: input.wait !== true }
+      const mirror: Mirror = { req, originID, notify: input.wait !== true }
       if (input.mirror === false) return mirror
 
       const stored =
@@ -332,11 +333,13 @@ export const Plugin = define({
           : yield* store.conversation.get(req.conversationId).pipe(Effect.map((entry) => entry?.sessionID))
       let sessionID = yield* liveSessionID(stored)
       if (sessionID === undefined) {
+        // The mirror is a conversation of its own, not a subagent: it is created without `parentID`, because the app
+        // opens any session that has a parent at its root, which would make the mirror's page unreachable. The caller
+        // stays in the metadata for the tree and for the notice.
         const created = yield* Effect.exit(
           ctx.session.create({
-            parentID,
             title: mirrorTitle(req.cli, req.prompt),
-            metadata: { cliBridge: { cli: req.cli, cwd: req.cwd } },
+            metadata: { cliBridge: { cli: req.cli, cwd: req.cwd, originSessionID: originID } },
           }),
         )
         if (Exit.isSuccess(created)) sessionID = created.value.id
@@ -372,7 +375,7 @@ export const Plugin = define({
           // hook here is what makes the conversation readable by the very next tool call.
           const started = yield* runs.start(req, {
             wait: true,
-            originSessionID: mirror.parentID,
+            originSessionID: mirror.originID,
             mirrorSessionID: mirror.sessionID,
           })
           if (started.result === undefined) {
@@ -384,7 +387,7 @@ export const Plugin = define({
 
         const started = yield* runs.start(req, {
           onSettled: (result) => finish(result, mirror),
-          originSessionID: mirror.parentID,
+          originSessionID: mirror.originID,
           mirrorSessionID: mirror.sessionID,
         })
         yield* publishChanged
@@ -526,7 +529,7 @@ export const Plugin = define({
         editor.add({
           name: "start",
           description:
-            "Run one headless turn in an external CLI inside cwd and return its answer, usage and cost. The CLI may modify files in cwd; permission 'edits' auto-accepts file edits. Set wait false for a long turn, then poll cli_status. The turn is also mirrored into an OpenCode session under parentSessionID; pass mirror false to run it silently.",
+            "Run one headless turn in an external CLI inside cwd and return its answer, usage and cost. The CLI may modify files in cwd; permission 'edits' auto-accepts file edits. Set wait false for a long turn, then poll cli_status. The turn is also mirrored into an OpenCode session of its own, linked to parentSessionID; pass mirror false to run it silently.",
           input: Schema.Struct({
             cli: Cli.CliName.annotate({ description: "CLI to run." }),
             prompt: Schema.String.annotate({ description: "The prompt to send." }),
