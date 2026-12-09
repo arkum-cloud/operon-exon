@@ -1,4 +1,4 @@
-import { Command, Style, type Plugin } from "@opencode/plugin/gui"
+import { Command, MenuItem, Style, type Plugin } from "@opencode/plugin/gui"
 import { BuiltinPanel } from "@opencode/plugin/gui/builtin"
 import type CliBridge from "./index"
 import { CliPanel } from "./panel"
@@ -8,6 +8,27 @@ const TAB = "main"
 
 const setup: Plugin.Setup<typeof CliBridge> = (ctx) => {
   ctx.add(Style, styles)
+
+  // The panel is transient, so its tab appears only once open: without this item the side region's + menu never offers
+  // it and the only way in is the command, which a person who does not know it cannot find.
+  ctx.add(
+    MenuItem,
+    () => {
+      const session = ctx.sessions.current()
+
+      if (!session) return undefined
+
+      return {
+        id: "sessions",
+        menu: "session.panel" as const,
+        title: ctx.t("tab.title"),
+        icon: "terminal" as const,
+        order: 60,
+        opened: ctx.layout.state(`${ctx.id}:${TAB}`, session) !== "closed",
+        run: () => ctx.layout.open(`${ctx.id}:${TAB}`, session),
+      }
+    },
+  )
 
   ctx.add(
     Command,
