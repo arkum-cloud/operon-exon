@@ -115,7 +115,10 @@ GUI side:
   `say()` writes the mirror messages with `resume: false` and `delivery: "queue"`: they must not wake anything, so they
   are delivered (as input) only when the session next reaches an idle boundary. The composer and the transcript still
   understand the older `metadata.cliBridge.notice` prompt, for messages stored before this change, but nothing produces
-  it anymore.
+  it anymore. Verified live on the rebuilt binary: a `wait: false` turn admitted its notice as a `steer` row at
+  `enqueued_seq` 7290 while the session was mid-turn, and the row became a `synthetic` `session_message` two steps
+  later with the inbox drained — where the earlier `queue` notice (enqueued 12:55:24) had stayed undelivered until the
+  session went idle.
 - **Live run strip in the calling session's composer.** A non-blocking turn records `mirror.parentID` (the calling
   session) as `originSessionID` in `RunRecord` and `RunSnapshot`. The web app's `CliRunBar` component reads the
   `opencode.cli` RPC `runs` list, keeps `state === "running" && originSessionID === sessionID`, and subscribes to the
@@ -123,8 +126,10 @@ GUI side:
   `Stop` calls `close({ runId, kill: true })`. A run started from the panel through `send` has no origin session and
   shows nothing. The strip reads memory only: it disappears when the server restarts, and it renders nothing when the
   `runs` call fails, because a missing plugin must not break the composer.
-  **Not verified from this change alone**: the rebuilt binary is required; rendering and the RPC round-trip are checked
-  live, not by the unit tests.
+  **Verified on the rebuilt binary**: `POST /api/rpc/opencode.cli/runs` at the session's location answered a real
+  `wait: false` turn with `{ runId, state: "running", startedAt, originSessionID: "ses_…" }`, which is exactly what
+  `runningCliRuns` keeps. **Not verified**: the pill was never observed in a browser, and `Stop` was not fired at a live
+  run; both go through the same RPC the GUI panel already uses.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.
