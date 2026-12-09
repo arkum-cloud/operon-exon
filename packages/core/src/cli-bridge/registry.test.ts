@@ -45,6 +45,7 @@ async function makeRecord(
     stderrText?: string
     conversationId?: string
     originSessionID?: string
+    mirrorSessionID?: string
   } = {},
 ) {
   const deferred = await makeDeferred()
@@ -63,6 +64,7 @@ async function makeRecord(
     deferred,
     conversationId: overrides.conversationId,
     originSessionID: overrides.originSessionID,
+    mirrorSessionID: overrides.mirrorSessionID,
     handle: undefined,
   }
 }
@@ -196,6 +198,18 @@ describe("buildSnapshot", () => {
     const record = await makeRecord()
     const snap = buildSnapshot(record)
     expect("originSessionID" in snap).toBe(false)
+  })
+
+  test("mirrorSessionID is forwarded when present", async () => {
+    const record = await makeRecord({ mirrorSessionID: "ses_mirror01" })
+    const snap = buildSnapshot(record)
+    expect(snap.mirrorSessionID).toBe("ses_mirror01")
+  })
+
+  test("mirrorSessionID key is absent when not set", async () => {
+    const record = await makeRecord()
+    const snap = buildSnapshot(record)
+    expect("mirrorSessionID" in snap).toBe(false)
   })
 })
 

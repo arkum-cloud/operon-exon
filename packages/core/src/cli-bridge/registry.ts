@@ -37,6 +37,7 @@ interface RunRecord {
   state: "running" | TurnStatus
   result?: TurnResult
   originSessionID?: string
+  mirrorSessionID?: string
   /** Runs once, when this run settles; set by the caller that started it. */
   onSettled?: (result: TurnResult) => Effect.Effect<void>
   scope: Scope.Closeable
@@ -73,6 +74,7 @@ export function buildSnapshot(record: RunRecord): Cli.RunSnapshot {
     stderrTail: tailText(record.stderr, STDERR_TAIL),
     conversationId: record.acc.conversationId ?? record.conversationId,
     ...(record.originSessionID !== undefined ? { originSessionID: record.originSessionID } : {}),
+    ...(record.mirrorSessionID !== undefined ? { mirrorSessionID: record.mirrorSessionID } : {}),
     usage: record.acc.usage,
     costUsd: record.acc.costUsd,
     error: record.result?.error ?? record.acc.error,
@@ -122,6 +124,8 @@ export interface StartOptions {
   onSettled?: (result: TurnResult) => Effect.Effect<void>
   /** The session that launched the run: it receives the completion notice and shows the live run strip. */
   originSessionID?: string
+  /** The child session that mirrors this turn, so the client can open it; absent when the turn has no mirror. */
+  mirrorSessionID?: string
 }
 
 export interface StartResult {
@@ -356,6 +360,7 @@ export function makeLayer(): Layer.Layer<Runs, never, Environment.Service> {
             deferred,
             ...(options?.onSettled !== undefined ? { onSettled: options.onSettled } : {}),
             ...(options?.originSessionID !== undefined ? { originSessionID: options.originSessionID } : {}),
+            ...(options?.mirrorSessionID !== undefined ? { mirrorSessionID: options.mirrorSessionID } : {}),
           }
           records.set(runId, record)
           evictFinished(records, MAX_FINISHED)

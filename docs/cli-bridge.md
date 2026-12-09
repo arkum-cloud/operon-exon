@@ -119,20 +119,28 @@ GUI side:
   `enqueued_seq` 7290 while the session was mid-turn, and the row became a `synthetic` `session_message` two steps
   later with the inbox drained — where the earlier `queue` notice (enqueued 12:55:24) had stayed undelivered until the
   session went idle.
-- **Live run strip in the calling session's composer.** A non-blocking turn records `mirror.parentID` (the calling
-  session) as `originSessionID` in `RunRecord` and `RunSnapshot`. The web app's `CliRunBar` component reads the
-  `opencode.cli` RPC `runs` list, keeps `state === "running" && originSessionID === sessionID`, and subscribes to the
-  `changed` event, so it needs no taskbar badge or timeline entry. Elapsed time ticks locally from `snapshot.startedAt`;
-  `Stop` calls `close({ runId, kill: true })`. A run started from the panel through `send` has no origin session and
-  shows nothing. The strip reads memory only: it disappears when the server restarts, and it renders nothing when the
-  `runs` call fails, because a missing plugin must not break the composer.
-  **Verified live on the rebuilt binary.** `POST /api/rpc/opencode.cli/runs` at the session's location answered a real
-  `wait: false` turn with `{ runId, state: "running", startedAt, originSessionID: "ses_…" }`, exactly what
-  `runningCliRuns` keeps; the pill (cli name, ticking elapsed time, Stop) was then observed in the calling session's
-  composer while that turn ran, and its completion notice came back as a steer 39 s later. `close({ runId, kill: true })`
-  against a live run answered `state: "killed"` with error `killed on request` and posted no notice — that is the call the
-  Stop button makes, though the button itself was not clicked in the UI. One browser caveat: the web bundle ships inside
-  the binary, so a tab opened before a rebuild keeps running the old JS and shows no strip; reload it after installing.
+- **Live run pill in the calling session's composer.** A non-blocking turn records `mirror.parentID` (the calling
+  session) as `originSessionID` and `mirror.sessionID` (from `openMirror`'s child session) as `mirrorSessionID` in
+  `RunRecord` and `RunSnapshot` — both passed to both `runs.start` calls in `launch`. The web app's `CliRunBar`
+  component reads the `opencode.cli` RPC `runs` list, filters to running runs whose `originSessionID` matches and
+  sorts them oldest-first, and subscribes to the `changed` event. It renders **one pill** (not one per run): the
+  indicator + first run's cli name + a `+N` badge when several run at once + the oldest run's elapsed time. Clicking
+  the pill opens a popover listing every run: each row shows the mirror session's title (from `data.session.get`)
+  when available, the cli, its own elapsed time, and a Stop button. Clicking a row that has a `mirrorSessionID`
+  navigates to that mirror session using the shell's normal `sessionHref` / `useNavigate` path; a run without a
+  mirror session is listed but its row is disabled. Stop calls `close({ runId, kill: true })` and keeps the popover
+  open so the list updates through `changed`. A run started from the panel through `send` has no origin session and
+  shows nothing. The pill reads memory only: it disappears on server restart and renders nothing when the `runs` call
+  fails, so a missing plugin does not break the composer.
+  **Verified live on the rebuilt binary** (the previous single-pill shape): `POST /api/rpc/opencode.cli/runs` at the
+  session's location answered a real `wait: false` turn with `{ runId, state: "running", startedAt, originSessionID:
+  "ses_…" }`, exactly what `runningCliRuns` keeps; the pill was observed in the calling session's composer while that
+  turn ran. `close({ runId, kill: true })` against a live run answered `state: "killed"` with error `killed on
+  request` and posted no notice — that is the call the Stop button makes, though the button itself was not clicked in
+  the UI. **Not verified in a browser:** the popover interaction (opening, row click, close-on-navigate) and the
+  mirror-session navigation require the rebuilt binary and a connected browser session; the run-strip shape and the
+  `close` RPC were verified, the popover was not. One browser caveat: the web bundle ships inside the binary, so a
+  tab opened before a rebuild keeps running the old JS; reload it after installing.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.

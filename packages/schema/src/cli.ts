@@ -57,6 +57,8 @@ export const RunSnapshot = Schema.Struct({
   conversationId: optional(Schema.String),
   /** OpenCode session that launched the run and receives its completion notice; absent for client-started runs. */
   originSessionID: optional(Schema.String),
+  /** Child session that mirrors this turn's transcript; absent when the turn ran without a mirror or before it was created. */
+  mirrorSessionID: optional(Schema.String),
   /** Tail of the accumulated answer text (up to 4 000 characters). */
   textTail: Schema.String,
   /** Total characters accumulated in the answer so far. */

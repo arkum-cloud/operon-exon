@@ -802,6 +802,10 @@ export const dict = {
   "session.running.stop.script": "Cancel script",
   "session.running.cli.turn": "{{cli}} turn running",
   "session.running.cli.stop": "Stop the {{cli}} turn",
+  "session.running.cli.open.one": "{{count}} cli turn running",
+  "session.running.cli.open.other": "{{count}} cli turns running",
+  "session.running.cli.row": "Open the {{cli}} mirror session",
+  "session.running.cli.noSession": "{{cli}} turn without a mirror session",
 
   "session.files.selectToOpen": "Select a file to open",
 
