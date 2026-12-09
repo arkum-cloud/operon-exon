@@ -110,6 +110,15 @@ GUI side:
   tag. A killed run sends no notice, because the caller aborted it and already knows; the transcript and the mirror
   message are still written. The composer and the transcript still understand the older `metadata.cliBridge.notice`
   prompt, for messages stored before this change, but nothing produces it anymore.
+- **Live run strip in the calling session's composer.** A non-blocking turn records `mirror.parentID` (the calling
+  session) as `originSessionID` in `RunRecord` and `RunSnapshot`. The web app's `CliRunBar` component reads the
+  `opencode.cli` RPC `runs` list, keeps `state === "running" && originSessionID === sessionID`, and subscribes to the
+  `changed` event, so it needs no taskbar badge or timeline entry. Elapsed time ticks locally from `snapshot.startedAt`;
+  `Stop` calls `close({ runId, kill: true })`. A run started from the panel through `send` has no origin session and
+  shows nothing. The strip reads memory only: it disappears when the server restarts, and it renders nothing when the
+  `runs` call fails, because a missing plugin must not break the composer.
+  **Not verified from this change alone**: the rebuilt binary is required; rendering and the RPC round-trip are checked
+  live, not by the unit tests.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.

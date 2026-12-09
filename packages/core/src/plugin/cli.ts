@@ -361,7 +361,7 @@ export const Plugin = define({
         if (input.wait === true) {
           // The registry signals the deferred inside `settle`, before the settle hook finishes; awaiting the
           // hook here is what makes the conversation readable by the very next tool call.
-          const started = yield* runs.start(req, { wait: true })
+          const started = yield* runs.start(req, { wait: true, originSessionID: mirror.parentID })
           if (started.result === undefined) {
             return yield* new ToolFailure({ message: "the turn settled without a result" })
           }
@@ -369,7 +369,7 @@ export const Plugin = define({
           return { content: clip(JSON.stringify(started.result, null, 2), MAX_CONTENT) }
         }
 
-        const started = yield* runs.start(req, { onSettled: (result) => finish(result, mirror) })
+        const started = yield* runs.start(req, { onSettled: (result) => finish(result, mirror), originSessionID: mirror.parentID })
         yield* publishChanged
         // `wait:false` answers at once: the result arrives through the mirror and the notice.
         const payload = { runId: started.runId, cli: req.cli, state: "running", conversationId: req.conversationId }

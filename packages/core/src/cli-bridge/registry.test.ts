@@ -44,6 +44,7 @@ async function makeRecord(
     result?: TurnResult
     stderrText?: string
     conversationId?: string
+    originSessionID?: string
   } = {},
 ) {
   const deferred = await makeDeferred()
@@ -61,6 +62,7 @@ async function makeRecord(
     scope,
     deferred,
     conversationId: overrides.conversationId,
+    originSessionID: overrides.originSessionID,
     handle: undefined,
   }
 }
@@ -181,6 +183,19 @@ describe("buildSnapshot", () => {
     record.acc.notes.push("truncated")
     const snap = buildSnapshot(record)
     expect(snap.notes).toEqual(["truncated"])
+  })
+
+  test("originSessionID is forwarded when present", async () => {
+    const record = await makeRecord({ startedAt: 1000, originSessionID: "ses_abc" })
+    const snap = buildSnapshot(record)
+    expect(snap.originSessionID).toBe("ses_abc")
+    expect(snap.startedAt).toBe(1000)
+  })
+
+  test("originSessionID key is absent when not set", async () => {
+    const record = await makeRecord()
+    const snap = buildSnapshot(record)
+    expect("originSessionID" in snap).toBe(false)
   })
 })
 

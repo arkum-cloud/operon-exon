@@ -54,6 +54,7 @@ import { resolveSessionComposerSelection } from "./selection"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "@/composer/model-label"
 import { useProviders } from "@/providers/catalog/providers"
 import { providerIconID } from "@/providers/provider-icon"
+import { CliRunBar } from "./cli-run-bar"
 import { SubagentBar } from "./subagent-bar"
 import { createSessionRequestModel } from "../requests/model"
 import type { Region } from "@/runtime/plugin/panels"
@@ -655,6 +656,7 @@ export function ActiveSessionComposerRegion(props: {
       above={
         <Show when={!missing() && !props.session.data.isChild()}>
           <SessionComposerLane>
+            <CliRunBar sessionID={() => props.session.identity.params.id} directory={() => location().directory} />
             <SessionActivityChips
               subagents={subagents()}
               shells={shells()}

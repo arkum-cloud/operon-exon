@@ -22,6 +22,7 @@ function snapshot(overrides: Partial<Cli.RunSnapshot> = {}): Cli.RunSnapshot {
     textTail: "",
     answerChars: 0,
     exitCode: null,
+    startedAt: 0,
     durationMs: 0,
     eventCount: 0,
     stderrTail: "",

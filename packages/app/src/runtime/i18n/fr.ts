@@ -1197,6 +1197,8 @@ export const dict = {
   "session.running.stop.subagent": "Interrompre le sous-agent",
   "session.running.stop.shell": "Arrêter la commande shell",
   "session.running.stop.script": "Annuler le script",
+  "session.running.cli.turn": "Tour {{cli}} en cours",
+  "session.running.cli.stop": "Arrêter le tour {{cli}}",
   "session.activity.subagents.one": "{{count}} sous-agent",
   "session.activity.subagents.many": "{{count}} sous-agents",
   "session.activity.subagents.other": "{{count}} sous-agents",

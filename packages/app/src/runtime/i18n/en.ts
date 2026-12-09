@@ -800,6 +800,8 @@ export const dict = {
   "session.running.stop.subagent": "Interrupt subagent",
   "session.running.stop.shell": "Kill shell command",
   "session.running.stop.script": "Cancel script",
+  "session.running.cli.turn": "{{cli}} turn running",
+  "session.running.cli.stop": "Stop the {{cli}} turn",
 
   "session.files.selectToOpen": "Select a file to open",
 

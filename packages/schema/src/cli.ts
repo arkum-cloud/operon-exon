@@ -55,6 +55,8 @@ export const RunSnapshot = Schema.Struct({
   state: RunState,
   /** CLI-assigned conversation identifier; absent until the first event that provides it. */
   conversationId: optional(Schema.String),
+  /** OpenCode session that launched the run and receives its completion notice; absent for client-started runs. */
+  originSessionID: optional(Schema.String),
   /** Tail of the accumulated answer text (up to 4 000 characters). */
   textTail: Schema.String,
   /** Total characters accumulated in the answer so far. */
@@ -67,6 +69,8 @@ export const RunSnapshot = Schema.Struct({
   error: optional(Schema.String),
   /** Process exit code, or null if the process did not exit cleanly. */
   exitCode: Schema.NullOr(Schema.Number),
+  /** Epoch milliseconds at which the run started; lets a client tick the elapsed time without re-polling. */
+  startedAt: Schema.Number,
   /** Wall-clock duration from start to settlement (or now, if still running). */
   durationMs: Schema.Number,
   /** Number of NDJSON events parsed from the CLI's stdout. */

@@ -36,6 +36,7 @@ interface RunRecord {
   settled: boolean
   state: "running" | TurnStatus
   result?: TurnResult
+  originSessionID?: string
   /** Runs once, when this run settles; set by the caller that started it. */
   onSettled?: (result: TurnResult) => Effect.Effect<void>
   scope: Scope.Closeable
@@ -66,10 +67,12 @@ export function buildSnapshot(record: RunRecord): Cli.RunSnapshot {
     textTail: tailText(record.acc.answer, STATUS_TEXT_TAIL),
     answerChars: record.acc.answer.length,
     exitCode: record.exitCode,
+    startedAt: record.startedAt,
     durationMs,
     eventCount: record.acc.events.length,
     stderrTail: tailText(record.stderr, STDERR_TAIL),
     conversationId: record.acc.conversationId ?? record.conversationId,
+    ...(record.originSessionID !== undefined ? { originSessionID: record.originSessionID } : {}),
     usage: record.acc.usage,
     costUsd: record.acc.costUsd,
     error: record.result?.error ?? record.acc.error,
@@ -117,6 +120,8 @@ export interface StartOptions {
   wait?: boolean
   /** Runs when this run settles, whatever `wait` says. */
   onSettled?: (result: TurnResult) => Effect.Effect<void>
+  /** The session that launched the run: it receives the completion notice and shows the live run strip. */
+  originSessionID?: string
 }
 
 export interface StartResult {
@@ -350,6 +355,7 @@ export function makeLayer(): Layer.Layer<Runs, never, Environment.Service> {
             scope: runScope,
             deferred,
             ...(options?.onSettled !== undefined ? { onSettled: options.onSettled } : {}),
+            ...(options?.originSessionID !== undefined ? { originSessionID: options.originSessionID } : {}),
           }
           records.set(runId, record)
           evictFinished(records, MAX_FINISHED)
