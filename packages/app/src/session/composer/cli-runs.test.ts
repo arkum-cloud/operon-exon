@@ -109,6 +109,11 @@ describe("cliRunSummary", () => {
 })
 
 describe("cliRunName", () => {
+  test("prefers the title the run gave its mirror session", () => {
+    const run = makeRun({ mirrorSessionID: "ses_m1", mirrorTitle: "claude · Count to forty" })
+    expect(cliRunName(run, () => "stale cached title")).toBe("claude · Count to forty")
+  })
+
   test("returns mirror session title when mirrorSessionID and title are present", () => {
     const run = makeRun({ mirrorSessionID: "ses_m1" })
     expect(cliRunName(run, (id) => (id === "ses_m1" ? "Mirror session title" : undefined))).toBe("Mirror session title")

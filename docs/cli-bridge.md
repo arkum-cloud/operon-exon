@@ -143,13 +143,16 @@ GUI side:
   component reads the `opencode.cli` RPC `runs` list, filters to running runs whose `originSessionID` matches and
   sorts them oldest-first, and subscribes to the `changed` event. It renders **one pill** (not one per run): the
   indicator + first run's cli name + a `+N` badge when several run at once + the oldest run's elapsed time. Clicking
-  the pill opens a popover listing every run: each row shows the mirror session's title (from `data.session.get`)
-  when available, the cli, its own elapsed time, and a Stop button. Clicking a row that has a `mirrorSessionID`
+  the pill opens a popover listing every run: each row shows the title the run gave its mirror (`mirrorTitle`, set
+  when the run created the session and echoed in `RunSnapshot`), else the mirror session's title from
+  `data.session.get`, else the cli name; then the cli, its own elapsed time, and a Stop button. Clicking a row that has a `mirrorSessionID`
   navigates to that mirror session using the shell's normal `sessionHref` / `useNavigate` path; a run without a
   mirror session is listed but its row is disabled. Stop calls `close({ runId, kill: true })` and keeps the popover
   open so the list updates through `changed`. A run started from the panel through `send` has no origin session and
-  shows nothing. The pill reads memory only: it disappears on server restart and renders nothing when the `runs` call
-  fails, so a missing plugin does not break the composer.
+  shows nothing. `mirrorTitle` comes first because a session created during the run is still absent from the app's
+  `data.session` cache, so the cached-title lookup returned nothing and the row read only `claude`. The pill reads
+  memory only: it disappears on server restart and renders nothing when the `runs` call fails, so a missing plugin does
+  not break the composer.
   **Verified live on the rebuilt binary.** `POST /api/rpc/opencode.cli/runs` at the session's location answered a real
   `wait: false` turn with `{ runId, state: "running", startedAt, originSessionID: "ses_…", mirrorSessionID: "ses_…" }`,
   exactly what `runningCliRuns` keeps; a second run of the same session was recorded alongside the first. In the
@@ -169,7 +172,13 @@ GUI side:
   page never appeared. A manual `/session/<id>` (without the `/server/<base64 key>/` prefix) is not a route at all and
   raises `Unrecognised route!`. Verified against a live mirror: `/server/…/session/ses_da48dbeadffe…` loaded the
   caller's tab. After the top-level mirror change (see above), the row's normal `sessionHref` points at a root session;
-  **that navigation is not yet verified in the browser.**
+  verified live on the rebuilt binary: `/server/<base64 key>/session/ses_da3a0c5b5ffe…` loaded as its own tab, titled
+  `claude · Write the numbers 1 to 40, one per line, with a short sente…`, with a second tab for the caller beside it.
+  **Known limit of that page:** the mirror's two messages are `synthetic` notices, and the default timeline preset
+  (`detailed`) places notices in a collapsed **Updates** group, so the page reads as empty until that group is clicked.
+  Opening it showed `cli-bridge turn`; the text is in `session_message` and in `GET /api/session/<id>/message`, but the
+  transcript does not show it unasked. Nothing supported promotes a synthetic row into a `user` or `assistant` message:
+  those come from `SessionEvent.InboxDelivered`, which needs a turn to promote the inbox, and a mirror never runs one.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.

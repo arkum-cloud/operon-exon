@@ -21,8 +21,9 @@ export function cliRunSummary(
   return { cli: first.cli, extra: runs.length - 1, startedAt: first.startedAt }
 }
 
-/** What a row shows as its name: the mirror session's title, else the cli name. */
+/** What a row shows as its name: the title the run gave its mirror, else the mirror session's title, else the cli name. */
 export function cliRunName(run: Cli.RunSnapshot, title: (sessionID: string) => string | undefined): string {
+  if (run.mirrorTitle !== undefined) return run.mirrorTitle
   if (run.mirrorSessionID !== undefined) {
     const t = title(run.mirrorSessionID)
 

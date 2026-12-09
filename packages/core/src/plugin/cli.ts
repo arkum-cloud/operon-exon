@@ -227,6 +227,8 @@ export const Plugin = define({
     type Mirror = {
       req: TurnRequest
       sessionID?: Session.ID
+      /** The title given to the mirror session, set only when this turn created it. */
+      title?: string
       /** The session that started the turn: it gets the completion notice and the run's origin. */
       originID?: Session.ID
       notify: boolean
@@ -342,7 +344,10 @@ export const Plugin = define({
             metadata: { cliBridge: { cli: req.cli, cwd: req.cwd, originSessionID: originID } },
           }),
         )
-        if (Exit.isSuccess(created)) sessionID = created.value.id
+        if (Exit.isSuccess(created)) {
+          sessionID = created.value.id
+          mirror.title = mirrorTitle(req.cli, req.prompt)
+        }
       }
       if (sessionID === undefined) return mirror
       mirror.sessionID = sessionID
@@ -377,6 +382,7 @@ export const Plugin = define({
             wait: true,
             originSessionID: mirror.originID,
             mirrorSessionID: mirror.sessionID,
+            mirrorTitle: mirror.title,
           })
           if (started.result === undefined) {
             return yield* new ToolFailure({ message: "the turn settled without a result" })
@@ -389,6 +395,7 @@ export const Plugin = define({
           onSettled: (result) => finish(result, mirror),
           originSessionID: mirror.originID,
           mirrorSessionID: mirror.sessionID,
+          mirrorTitle: mirror.title,
         })
         yield* publishChanged
         // `wait:false` answers at once: the result arrives through the mirror and the notice.

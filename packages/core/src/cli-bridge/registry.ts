@@ -38,6 +38,8 @@ interface RunRecord {
   result?: TurnResult
   originSessionID?: string
   mirrorSessionID?: string
+  /** The title the run gave its mirror session, when it created it. */
+  mirrorTitle?: string
   /** Runs once, when this run settles; set by the caller that started it. */
   onSettled?: (result: TurnResult) => Effect.Effect<void>
   scope: Scope.Closeable
@@ -75,6 +77,7 @@ export function buildSnapshot(record: RunRecord): Cli.RunSnapshot {
     conversationId: record.acc.conversationId ?? record.conversationId,
     ...(record.originSessionID !== undefined ? { originSessionID: record.originSessionID } : {}),
     ...(record.mirrorSessionID !== undefined ? { mirrorSessionID: record.mirrorSessionID } : {}),
+    ...(record.mirrorTitle !== undefined ? { mirrorTitle: record.mirrorTitle } : {}),
     usage: record.acc.usage,
     costUsd: record.acc.costUsd,
     error: record.result?.error ?? record.acc.error,
@@ -124,8 +127,10 @@ export interface StartOptions {
   onSettled?: (result: TurnResult) => Effect.Effect<void>
   /** The session that launched the run: it receives the completion notice and shows the live run strip. */
   originSessionID?: string
-  /** The child session that mirrors this turn, so the client can open it; absent when the turn has no mirror. */
+  /** The session that mirrors this turn, so the client can open it; absent when the turn has no mirror. */
   mirrorSessionID?: string
+  /** The title this run gave that mirror session, when it created it. */
+  mirrorTitle?: string
 }
 
 export interface StartResult {
@@ -362,6 +367,7 @@ export function makeLayer(): Layer.Layer<Runs, never, Environment.Service> {
             ...(options?.onSettled !== undefined ? { onSettled: options.onSettled } : {}),
             ...(options?.originSessionID !== undefined ? { originSessionID: options.originSessionID } : {}),
             ...(options?.mirrorSessionID !== undefined ? { mirrorSessionID: options.mirrorSessionID } : {}),
+            ...(options?.mirrorTitle !== undefined ? { mirrorTitle: options.mirrorTitle } : {}),
           }
           records.set(runId, record)
           evictFinished(records, MAX_FINISHED)
