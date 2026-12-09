@@ -150,7 +150,12 @@ GUI side:
   mirror session is listed but its row is disabled. Stop calls `close({ runId, kill: true })` and keeps the popover
   open so the list updates through `changed`. A run started from the panel through `send` has no origin session and
   shows nothing. `mirrorTitle` comes first because a session created during the run is still absent from the app's
-  `data.session` cache, so the cached-title lookup returned nothing and the row read only `claude`. The pill reads
+  `data.session` cache, so the cached-title lookup returned nothing and the row read only `claude`. Verified live on the
+  rebuilt binary: while a 1 500-word essay turn ran, `[data-slot=cli-run-pill]` read `claude` / `2s` and its popover
+  (`[data-slot=cli-run-panel]`) read `claude · Write a 1500-word essay about the history of optical lenses.` / `3s` —
+  the run's own title, before any session refetch. Clicking that row navigated to
+  `/server/…/session/ses_da2f9360bffe…`, titled `claude · Write a 1500-word essay about the history of optical lenses.`,
+  as a tab beside the caller. The pill reads
   memory only: it disappears on server restart and renders nothing when the `runs` call fails, so a missing plugin does
   not break the composer.
   **Verified live on the rebuilt binary.** `POST /api/rpc/opencode.cli/runs` at the session's location answered a real
