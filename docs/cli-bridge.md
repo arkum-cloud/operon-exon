@@ -2,14 +2,18 @@
 
 Status: native in exon. The server plugin, the RPC contract and the GUI panel are covered by unit tests
 (`packages/core/src/cli-bridge`, `packages/core/src/plugin/cli.test.ts`, `packages/schema/test/cli.test.ts`,
-`packages/gui-plugins/src/cli-bridge/helpers.test.ts`). A built binary was verified to boot, expose the six `cli_*`
-tools in a session's tool definitions, answer `opencode.cli` (`conversations`, `runs`, `approvals`, `allowlist`) and
-serve a web bundle that contains the panel. The panel's clicks and the approval broker are **not verified end to
-end** against a live `claude` turn: the approval path needs a CLI that actually asks for a tool call.
+`packages/gui-plugins/src/cli-bridge/helpers.test.ts`). The built binary `2.4.6-exon.1` (installed at
+`~/.opencode/bin/exon`) was then verified live: it exposes the six `cli_*` tools in a session's tool definitions,
+answers `opencode.cli` (`conversations`, `runs`, `approvals`, `allowlist`), serves a web bundle that contains the
+panel, and recorded a real `claude` turn (5.4 s, `$0.160167`) as a conversation and transcript in the KV store. The
+panel was opened from the command palette inside a session whose directory is the turn's `cwd` and listed that
+conversation (CLI, folder, id, relative time, `Terminé`, cost, `Reprendre`). **Not verified:** the approval broker and
+the panel composer need a CLI that actually asks for a tool call, and the copied resume command was not executed.
 
 The bridge lets a session run _headless turns_ in the external `claude` (Claude Code) and `agy` (Antigravity) CLIs
 that the user already signed in to, so real work goes through a subscription instead of a per-token API. It is a
-Core plugin plus a built-in GUI panel; there is no external plugin in `~/.config/opencode`.
+Core plugin plus a built-in GUI panel; the external `cli-bridge` plugin is no longer needed and must stay out of
+`~/.config/opencode` (see the troubleshooting note under Failure modes).
 
 ## Code paths
 
@@ -112,6 +116,14 @@ transcript.
 | `the turn settled without a result`                                                      | The child exited without producing a result (rare; read `cli_logs`).     |
 | `<what> timed out after <n> s` (panel)                                                   | The server did not answer a panel call in time; `<what>` names the call. |
 | A copied resume command fails in the terminal                                            | The CLI stores conversations in its own home, not per project.           |
+
+### An empty panel while `cli_list` still counts conversations
+
+An old external cli-bridge plugin left in `~/.config/opencode/opencode.json` registers the same `cli_*` tool names and
+shadows the native ones: `cli_list` then reports that plugin's `~/.cache/opencode/cli-bridge/conversations.json` (a
+different store), while the panel calls the native RPC in the session's location and renders "Aucune session CLI".
+Remove the `{ "package": "…/plugins/cli-bridge" }` entry from `plugins` and `POST /api/location/reload`; the native
+tool must then count only what its own KV store holds.
 
 ## Known limits
 
