@@ -80,9 +80,14 @@ GUI side:
   region's `+` menu, which is the only way to reach it without knowing the command. It contributes nothing while no
   session is routed, because the panel needs that session's directory. The entry is labelled with the language's tab
   title — `CLI sessions` in English, `Sessions CLI` in French — so the menu and the tab never disagree.
-- The list shows one row per recorded conversation: CLI, model, folder and id, last turn (relative time, status,
-  cost, error), and the actions _Session_ (the mirror session, when the conversation has one) and _Resume_ (copies
-  `Cli.resumeCommand`).
+- The list shows one row per recorded conversation: CLI, model, the conversation's title with its folder and id
+  beneath, last turn (relative time, status, cost, error), and the actions _Session_ (the mirror session, when the
+  conversation has one) and _Resume_ (copies `Cli.resumeCommand`).
+- **The model is the one the CLI reported.** Each adapter reads it from the CLI's own init event (`model` for claude,
+  which also falls back to the first key of the result's `modelUsage`) and the result carries it to the stored entry,
+  where it wins over the requested model. A row stored before this had no model, so the RPC falls back to the
+  adapter's `defaultModel`: truthful for `claude`, whose default is passed as `--model`, and left out for `agy`,
+  which picks its own model and never reports it.
 - Opening a row shows the transcript, the approvals of that conversation, the permanent grants, and a composer that
   starts a new turn. `Arrêter` / `Stop` kills the running turn with `close({ kill: true })`.
 
