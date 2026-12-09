@@ -285,14 +285,15 @@ export const Plugin = define({
         if (result.costUsd !== undefined) notice.costUsd = result.costUsd
         if (result.conversationId !== undefined) notice.conversationId = result.conversationId
         if (result.error !== undefined) notice.error = result.error
-        // Session.synthetic calls execution.wake unless resume === false, so the default wakes the caller;
-        // a non-empty description makes the timeline render it as a notice instead of a user bubble (isNotice
-        // in packages/session-ui/src/timeline-next/projection.ts), so it needs no composer special case.
+        // Session.synthetic calls execution.wake unless resume === false, so the default wakes the caller.
+        // The default `steer` delivery is deliberate: the inbox promotes a steer at the next boundary, while a
+        // queued prompt waits for an idle boundary with no steer ahead of it and can sit undelivered for a whole
+        // working turn. A non-empty description makes the timeline render it as a notice instead of a user bubble
+        // (isNotice in packages/session-ui/src/timeline-next/projection.ts), so it needs no composer special case.
         yield* ctx.session.synthetic({
           sessionID,
           text: buildNotice(notice),
           description: "cli-bridge",
-          delivery: "queue",
         })
       })
 

@@ -103,13 +103,19 @@ GUI side:
   passes the shim path as an argument to itself, so `exon` treats it as a working directory and the MCP server never
   connects — the CLI then fails each tool call instead of asking. `node` is preferred because a plain install has it,
   while `bun` may live off `PATH`.
-- **The completion notice is a synthetic session message.** `notifyLaunch` posts a synthetic with
-  `description: "cli-bridge"` and `delivery: "queue"`; `resume` defaults to `true`, which is what wakes the caller,
-  while `resume: false` (used by `say()` for mirror messages) would leave it asleep. A non-empty `description` makes
-  the timeline render it as a notice instead of a user bubble, so it needs no composer special case and no metadata
-  tag. A killed run sends no notice, because the caller aborted it and already knows; the transcript and the mirror
-  message are still written. The composer and the transcript still understand the older `metadata.cliBridge.notice`
-  prompt, for messages stored before this change, but nothing produces it anymore.
+- **The completion notice is a steered synthetic session message.** `notifyLaunch` posts a synthetic with
+  `description: "cli-bridge"` and the default `delivery: "steer"`; `resume` defaults to `true`, which is what wakes the
+  caller. Delivery is a steer on purpose: the inbox promotes steers at the next boundary whatever the position, while a
+  `queue` prompt is promoted only at an idle (`reach === "input"`) boundary with no steer ahead of it — in practice a
+  queued notice admitted while the session was working stayed in `session_inbox` for a whole working turn and appeared
+  only once the session went idle. The cost of steering is that a notice can land inside a running turn, which is the
+  same trade-off `goal.ts` already makes for its continuations. A non-empty `description` makes the timeline render it
+  as a notice instead of a user bubble, so it needs no composer special case and no metadata tag. A killed run sends no
+  notice, because the caller aborted it and already knows; the transcript and the mirror message are still written.
+  `say()` writes the mirror messages with `resume: false` and `delivery: "queue"`: they must not wake anything, so they
+  are delivered (as input) only when the session next reaches an idle boundary. The composer and the transcript still
+  understand the older `metadata.cliBridge.notice` prompt, for messages stored before this change, but nothing produces
+  it anymore.
 - **Live run strip in the calling session's composer.** A non-blocking turn records `mirror.parentID` (the calling
   session) as `originSessionID` in `RunRecord` and `RunSnapshot`. The web app's `CliRunBar` component reads the
   `opencode.cli` RPC `runs` list, keeps `state === "running" && originSessionID === sessionID`, and subscribes to the
