@@ -36,6 +36,8 @@ export type QueueRow = {
   readonly quotes: number
   readonly attachments: number
   readonly pending?: boolean
+  // A cli-bridge completion notice: shown in the queue, but with no action to steer, edit or remove it.
+  readonly notice?: boolean
 }
 
 export type QueuePreview =
@@ -877,6 +879,9 @@ export function queuedPromptRows(
           ? edit.attachments
           : deduplicateAttached(queuedPromptFiles(item)).length + (presentation?.attachments.length ?? 0),
         pending: moves.some(([old, next]) => old === item.id || next === item.id) ? true : undefined,
+        // A cli-bridge completion notice is a real prompt, because it wakes the caller, but never a typed
+        // follow-up: the row offers no steer, edit or removal.
+        notice: item.payload.metadata?.["cliBridge"] !== undefined ? true : undefined,
       },
     ]
   })

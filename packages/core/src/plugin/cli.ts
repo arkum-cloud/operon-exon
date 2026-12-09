@@ -285,7 +285,14 @@ export const Plugin = define({
         if (result.costUsd !== undefined) notice.costUsd = result.costUsd
         if (result.conversationId !== undefined) notice.conversationId = result.conversationId
         if (result.error !== undefined) notice.error = result.error
-        yield* ctx.session.prompt({ sessionID, text: buildNotice(notice), delivery: "queue" })
+        // The notice wakes the caller, so it is a real prompt; the metadata is what tells the composer it is a
+        // completion notice and not a typed follow-up, so the queue row offers no steer, edit or removal.
+        yield* ctx.session.prompt({
+          sessionID,
+          text: buildNotice(notice),
+          delivery: "queue",
+          metadata: { cliBridge: { notice: true } },
+        })
       })
 
     const finish = Effect.fn("CliBridgePlugin.finish")(function* (result: TurnResult, mirror: Mirror) {

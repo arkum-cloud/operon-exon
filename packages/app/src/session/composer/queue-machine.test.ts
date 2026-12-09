@@ -3,6 +3,7 @@ import type { Prompt } from "@/composer/state"
 import {
   createQueueState,
   movedTarget,
+  queuedPromptRows,
   selectQueueRows,
   transitionQueue,
   viewQueue,
@@ -562,4 +563,31 @@ test("undo waits for an idle queue and refuses shell mode", () => {
 
   expect(undone.effects).toContainEqual({ type: "draft.merge", prompt: prompt("inb_1 text"), context: [] })
   expect(rowIDs(undone.state)).toEqual(["inb_2"])
+})
+
+describe("cli-bridge notice rows", () => {
+  test("a queued item with cliBridge metadata yields notice === true", () => {
+    const noticeItem: QueuedPrompt = {
+      ...item("inb_notice"),
+      payload: { text: "cli-bridge done", metadata: { cliBridge: { notice: true } } },
+    }
+
+    const rows = queuedPromptRows([noticeItem])
+    expect(rows[0]?.notice).toBe(true)
+  })
+
+  test("an item with no metadata yields notice === undefined", () => {
+    const rows = queuedPromptRows([item("inb_1")])
+    expect(rows[0]?.notice).toBeUndefined()
+  })
+
+  test("an item with unrelated metadata yields notice === undefined", () => {
+    const unrelated: QueuedPrompt = {
+      ...item("inb_2"),
+      payload: { text: "hello", metadata: { displayText: "hello" } },
+    }
+
+    const rows = queuedPromptRows([unrelated])
+    expect(rows[0]?.notice).toBeUndefined()
+  })
 })
