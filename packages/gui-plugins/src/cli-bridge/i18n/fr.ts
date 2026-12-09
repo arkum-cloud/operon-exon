@@ -12,7 +12,7 @@ export default {
   "list.noResults": "Aucun résultat",
   "column.cli": "CLI",
   "column.model": "Modèle",
-  "column.folder": "Dossier / ID",
+  "column.conversation": "Conversation",
   "column.lastTurn": "Dernier tour",
   "column.actions": "Actions",
   "action.open.label": "Ouvrir la conversation {{id}}",

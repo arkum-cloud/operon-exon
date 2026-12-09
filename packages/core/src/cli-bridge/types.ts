@@ -39,6 +39,8 @@ export type Usage = Record<string, number>
 export interface Accumulator {
   answer: string
   conversationId?: string
+  /** The model the CLI reported for this turn, when it names one. */
+  model?: string
   usage?: Usage
   costUsd?: number
   error?: string
@@ -61,6 +63,8 @@ export interface TurnResult {
   text: string
   durationMs: number
   exitCode: number | null
+  /** The model the CLI reported running this turn, when it names one. */
+  model?: string
   usage?: Usage
   costUsd?: number
   error?: string

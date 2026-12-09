@@ -146,12 +146,14 @@ function firstLine(text: string): string | undefined {
 }
 
 function toConversation(entry: { id: string } & ConversationEntry): Cli.Conversation {
+  // A turn run without a model really used the CLI's default, so the row can name it instead of a dash.
+  const model = entry.model ?? ADAPTERS[entry.cli]?.defaultModel
   return {
     conversationId: entry.id,
     cli: entry.cli,
     cwd: entry.cwd,
     updatedAt: entry.updatedAt,
-    ...(entry.model !== undefined ? { model: entry.model } : {}),
+    ...(model !== undefined ? { model } : {}),
     ...(entry.sessionID !== undefined ? { sessionID: entry.sessionID } : {}),
     ...(entry.title !== undefined ? { title: entry.title } : {}),
     ...(entry.lastStatus !== undefined ? { lastStatus: entry.lastStatus } : {}),

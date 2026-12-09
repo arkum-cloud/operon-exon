@@ -96,7 +96,7 @@ export interface ConversationEntry {
 /** Builds a `ConversationEntry` from a completed turn result. */
 export function entryFromTurnResult(
   req: Pick<TurnRequest, "cli" | "cwd" | "model">,
-  result: Pick<TurnResult, "status" | "costUsd" | "error">,
+  result: Pick<TurnResult, "status" | "costUsd" | "error" | "model">,
   options?: { sessionID?: string; now?: number },
 ): ConversationEntry {
   const now = options?.now ?? Date.now()
@@ -106,7 +106,8 @@ export function entryFromTurnResult(
     updatedAt: now,
     lastStatus: mapTurnStatus(result.status),
   }
-  if (typeof req.model === "string" && req.model.length > 0) entry.model = req.model
+  const model = result.model ?? req.model
+  if (typeof model === "string" && model.length > 0) entry.model = model
   if (typeof options?.sessionID === "string" && options.sessionID.length > 0) entry.sessionID = options.sessionID
   if (typeof result.costUsd === "number" && Number.isFinite(result.costUsd) && result.costUsd >= 0) {
     entry.lastCostUsd = result.costUsd

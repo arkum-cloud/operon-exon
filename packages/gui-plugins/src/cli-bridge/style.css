@@ -118,6 +118,16 @@
   color: var(--v2-text-text-base);
 }
 
+/* The conversation's own title, above its folder: what the CLI turn was about. */
+.cb-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-bottom: 2px;
+  color: var(--v2-text-text-base);
+}
+
 .cb-id {
   display: block;
   max-width: 100%;
@@ -290,6 +300,15 @@
   align-items: center;
   gap: 6px;
   overflow: hidden;
+}
+
+/* The conversation's title, on its own line above the breadcrumb of the pane. */
+.cb-pane-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--v2-text-text-base);
 }
 
 .cb-pane-cwd {

@@ -101,6 +101,8 @@ const claudeAdapter: Adapter = {
 
     if (o.type === "system" && o.subtype === "init") {
       if (typeof o.session_id === "string") acc.conversationId = o.session_id
+      // The init event names the model the CLI resolved, including when the bridge passed `--model`.
+      if (typeof o.model === "string") acc.model = o.model
       return
     }
 
@@ -123,6 +125,11 @@ const claudeAdapter: Adapter = {
       acc.done = true
       if (typeof o.total_cost_usd === "number") acc.costUsd = o.total_cost_usd
       if (typeof o.session_id === "string") acc.conversationId = o.session_id
+      // `modelUsage` is keyed by the model names the turn actually billed.
+      if (acc.model === undefined && isPlainObject(o.modelUsage)) {
+        const [name] = Object.keys(o.modelUsage)
+        if (name !== undefined) acc.model = name
+      }
       mergeUsage(acc, o.usage)
       if (o.is_error === true || (typeof o.subtype === "string" && o.subtype !== "success")) {
         acc.error = firstString(o.result, o.error, o.subtype) ?? "claude reported an error"
@@ -164,6 +171,7 @@ const agyAdapter: Adapter = {
 
     if (o.event === "init") {
       if (typeof o.conversation_id === "string") acc.conversationId = o.conversation_id
+      if (typeof o.model === "string") acc.model = o.model
       return
     }
 

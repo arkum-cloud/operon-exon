@@ -450,7 +450,7 @@ export function CliPanel(props: { readonly session: MountedSession }) {
                           <tr>
                             <th>{ctx.t("column.cli")}</th>
                             <th>{ctx.t("column.model")}</th>
-                            <th>{ctx.t("column.folder")}</th>
+                            <th>{ctx.t("column.conversation")}</th>
                             <th>{ctx.t("column.lastTurn")}</th>
                             <th>{ctx.t("column.actions")}</th>
                           </tr>
@@ -478,6 +478,9 @@ export function CliPanel(props: { readonly session: MountedSession }) {
                                     </div>
                                   </td>
                                   <td class="cb-td cb-cwd-cell">
+                                    <span class="cb-title" title={entry.title ?? entry.cwd}>
+                                      {entry.title ?? compactPath(entry.cwd)}
+                                    </span>
                                     <span class="cb-cwd" title={entry.cwd}>
                                       {compactPath(entry.cwd)}
                                     </span>
@@ -571,6 +574,9 @@ export function CliPanel(props: { readonly session: MountedSession }) {
         {(entry) => (
           <div class="cb-pane">
             <div class="cb-pane-head">
+              <Show when={entry().title}>
+                {(title) => <div class="cb-pane-name" title={title()}>{title()}</div>}
+              </Show>
               <div class="cb-pane-top">
                 <button type="button" class="cb-pane-back" aria-label={ctx.t("pane.back.label")} onClick={closePane}>
                   <ctx.ui.Icon name="arrow-left" size="small" />

@@ -187,6 +187,7 @@ function doSettle(record: RunRecord, status: TurnStatus, extraError?: string): T
 
   const conversationId = record.acc.conversationId ?? record.conversationId
   if (conversationId !== undefined) result.conversationId = conversationId
+  if (record.acc.model !== undefined) result.model = record.acc.model
   if (record.acc.usage !== undefined) result.usage = record.acc.usage
   if (record.acc.costUsd !== undefined) result.costUsd = record.acc.costUsd
 

@@ -83,6 +83,31 @@ describe("claude adapter — model", () => {
     expect(idx).toBeGreaterThan(-1)
     expect(args[idx + 1]).toBe("claude-opus-5-5")
   })
+
+  test("the init event reports the model the CLI resolved", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(
+      JSON.stringify({ type: "system", subtype: "init", session_id: "s1", model: "claude-sonnet-4-6" }),
+      acc,
+    )
+    expect(acc.model).toBe("claude-sonnet-4-6")
+  })
+
+  test("the result's modelUsage names the model when init did not", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(
+      JSON.stringify({ type: "result", total_cost_usd: 0.1, modelUsage: { "claude-opus-5-5": { input_tokens: 1 } } }),
+      acc,
+    )
+    expect(acc.model).toBe("claude-opus-5-5")
+  })
+
+  test("init wins over modelUsage", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(JSON.stringify({ type: "system", subtype: "init", model: "a" }), acc)
+    ADAPTERS.claude.parseLine(JSON.stringify({ type: "result", modelUsage: { b: {} } }), acc)
+    expect(acc.model).toBe("a")
+  })
 })
 
 describe("claude adapter — maxBudgetUsd", () => {

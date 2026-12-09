@@ -67,6 +67,19 @@ describe("entryFromTurnResult", () => {
     expect(entry.model).toBeUndefined()
   })
 
+  test("the model the CLI reported wins over the requested one", () => {
+    const entry = entryFromTurnResult(
+      { cli: "claude", cwd: "/repo", model: "claude-sonnet-4-6" },
+      { status: "completed", model: "claude-opus-5-5" },
+    )
+    expect(entry.model).toBe("claude-opus-5-5")
+  })
+
+  test("a reported model alone is stored", () => {
+    const entry = entryFromTurnResult({ cli: "claude", cwd: "/repo" }, { status: "completed", model: "x" })
+    expect(entry.model).toBe("x")
+  })
+
   test("error field is clipped to 300 chars", () => {
     const long = "x".repeat(400)
     const entry = entryFromTurnResult({ cli: "claude", cwd: "/" }, { status: "error", error: long })
