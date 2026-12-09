@@ -10,6 +10,13 @@ panel was opened from the command palette inside a session whose directory is th
 conversation (CLI, folder, id, relative time, `Terminé`, cost, `Reprendre`). **Not verified:** the approval broker and
 the panel composer need a CLI that actually asks for a tool call, and the copied resume command was not executed.
 
+That first build shipped a broken approval shim: `ensureMcpConfig` wrote the running binary as the MCP server
+`command`, and in a compiled build that is `exon`, which reads the shim path as a working directory. Every
+non-`full` `claude` turn died on its first tool call (see the failure table). The runtime is now resolved
+explicitly; the rebuilt `2.4.6-exon.1` writes the resolved `node` into the config (checked in an isolated
+`XDG_STATE_HOME`). **Not verified:** a live approval turn needs the server restarted on the new binary, then a
+`claude` turn in `edits` mode that actually asks for a tool.
+
 The bridge lets a session run _headless turns_ in the external `claude` (Claude Code) and `agy` (Antigravity) CLIs
 that the user already signed in to, so real work goes through a subscription instead of a per-token API. It is a
 Core plugin plus a built-in GUI panel; the external `cli-bridge` plugin is no longer needed and must stay out of
@@ -48,8 +55,10 @@ fork's release workflow never ships (`operon-exon-release.yml` always sets `OPEN
 bytes.
 
 Installing is replacing the single file `~/.opencode/bin/exon`; `~/.opencode/bin/opencode` and `~/.local/bin/exon`
-are symlinks to it. The server keeps the old inode until it restarts, so the swap is safe while it runs, and the
-in-memory runs of the old process die with it.
+are symlinks to it. Keep the previous binary beside it (for example `exon.backup-<timestamp>`) to roll back a bad
+build. The server keeps the old inode until it restarts, so the swap is safe while it runs, and the in-memory runs of
+the old process die with it. The approval shim is regenerated at startup, so the new runtime resolution only takes
+effect after that restart.
 
 ## What exists
 
@@ -89,6 +98,11 @@ GUI side:
   usable shim (`ensurePermissionMcp` / `ensureMcpConfig` throws) a non-`full` turn also runs with the plain
   permission mode. Why: approvals are a convenience layered on the CLI's own modes; losing them must not fail a turn.
   The panel sends `permission: "edits"`, so a `claude` turn asks before a shell command when the shim is in place.
+- **The shim runs under a JS runtime, never under the compiled binary.** The MCP `command` is `node` or `bun` from
+  `PATH` whenever `process.execPath` is not itself a runtime (`resolvePermissionRuntime`). Why: a compiled build
+  passes the shim path as an argument to itself, so `exon` treats it as a working directory and the MCP server never
+  connects — the CLI then fails each tool call instead of asking. `node` is preferred because a plain install has it,
+  while `bun` may live off `PATH`.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.
@@ -115,6 +129,7 @@ transcript.
 | `unknown conversationId; pass cli to continue a conversation this plugin did not record` | `cli_send` on an unknown conversation without `cli`.                     |
 | `the turn settled without a result`                                                      | The child exited without producing a result (rare; read `cli_logs`).     |
 | `<what> timed out after <n> s` (panel)                                                   | The server did not answer a panel call in time; `<what>` names the call. |
+| `No directory or command named "…/permission-mcp.cjs"` in the CLI's MCP log, then every tool call fails | The generated MCP config used the compiled binary as `command` (fixed in `resolvePermissionRuntime`); reinstall the binary and restart the server. |
 | A copied resume command fails in the terminal                                            | The CLI stores conversations in its own home, not per project.           |
 
 ### An empty panel while `cli_list` still counts conversations

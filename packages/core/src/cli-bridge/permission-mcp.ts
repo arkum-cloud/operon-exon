@@ -195,16 +195,48 @@ export function ensurePermissionMcp(dir: string): string {
   return dest
 }
 
+/** True when `candidate` is a JavaScript runtime that can execute a `.cjs` entry directly. */
+function isJsRuntime(candidate: string): boolean {
+  const base = candidate.split(/[\\/]/).pop()?.toLowerCase().replace(/\.exe$/, "")
+  return base === "node" || base === "bun"
+}
+
+const defaultWhich = (name: string): string | null => Bun.which(name)
+
+/**
+ * Resolves the executable the MCP shim runs under.
+ *
+ * `execPath` is the running binary. Under `bun` or `node` it is a JS runtime and can run the `.cjs`
+ * shim directly. In the shipped binary it is the compiled CLI (`exon`), which parses the shim path as
+ * a directory ("No directory or command named …"): the MCP server never starts, and every tool call of
+ * a non-`full` turn fails instead of being approved. So a compiled executable is replaced by `node`,
+ * then `bun`, from `PATH`. Returns `undefined` when neither exists, which makes the caller drop the
+ * approval config and run with the plain permission mode.
+ */
+export function resolvePermissionRuntime(
+  execPath: string,
+  which: (name: string) => string | null = defaultWhich,
+): string | undefined {
+  if (isJsRuntime(execPath)) return execPath
+  return which("node") ?? which("bun") ?? undefined
+}
+
 /**
  * Writes an MCP config JSON pointing to `scriptPath` and returns the config file path.
  *
- * DEVIATION from the reference: `command` is `execPath` (the running binary, e.g. the installed
- * opencode/exon executable) rather than `"node"`. An install has no guaranteed `node` on PATH,
- * while both Bun and Node.js execute a `.cjs` entry directly.
+ * Throws when no JS runtime can be resolved, so the caller keeps the plain permission mode instead of
+ * writing a config that the CLI cannot start.
  */
-export function ensureMcpConfig(dir: string, scriptPath: string, execPath: string): string {
+export function ensureMcpConfig(
+  dir: string,
+  scriptPath: string,
+  execPath: string,
+  which: (name: string) => string | null = defaultWhich,
+): string {
+  const command = resolvePermissionRuntime(execPath, which)
+  if (command === undefined) throw new Error("no node or bun on PATH to run the permission shim")
   mkdirSync(dir, { recursive: true })
   const dest = path.join(dir, "mcp-permission.json")
-  writeFileSync(dest, JSON.stringify({ mcpServers: { clibridge: { command: execPath, args: [scriptPath] } } }, null, 2))
+  writeFileSync(dest, JSON.stringify({ mcpServers: { clibridge: { command, args: [scriptPath] } } }, null, 2))
   return dest
 }
