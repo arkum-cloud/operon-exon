@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { buildNotice, createDeduper, formatCost, formatDuration } from "./notify.js"
+import { buildNotice, createDeduper, formatCost, formatDuration, shouldNotify } from "./notify.js"
 
 describe("formatDuration", () => {
   test("handles sub-second, second and minute boundaries", () => {
@@ -132,6 +132,18 @@ describe("buildNotice", () => {
     })
     expect(notice.length).toBe(500)
     expect(notice.endsWith("…")).toBe(true)
+  })
+})
+
+describe("shouldNotify", () => {
+  test("returns false for killed", () => {
+    expect(shouldNotify("killed")).toBe(false)
+  })
+
+  test("returns true for completed, error and timeout", () => {
+    expect(shouldNotify("completed")).toBe(true)
+    expect(shouldNotify("error")).toBe(true)
+    expect(shouldNotify("timeout")).toBe(true)
   })
 })
 

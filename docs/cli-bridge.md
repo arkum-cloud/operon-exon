@@ -107,7 +107,9 @@ GUI side:
   carrying `metadata: { cliBridge: { notice: true } }`, because a queued prompt is what wakes the caller when an
   async turn ends. The metadata is what keeps it honest: the composer row renders it without steer, edit or removal,
   and the transcript labels it `cli-bridge`, so nobody mistakes it for a typed follow-up. Why not `session.synthetic`:
-  a synthetic message with `resume: false` never wakes the caller, which is the whole point of the notice.
+  a synthetic message with `resume: false` never wakes the caller, which is the whole point of the notice. A killed
+  run sends no notice, because the caller aborted it and already knows; the transcript and the mirror message are
+  still written.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.

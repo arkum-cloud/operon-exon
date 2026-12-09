@@ -81,6 +81,11 @@ export function buildNotice(n: NoticeInput): string {
   return clipText([PREFIX, cli, statusLabel, ...facts].join(SEPARATOR), NOTICE_MAX_CHARS)
 }
 
+// A killed run was aborted by the caller, which already knows, so the notice would only be a spurious wake.
+export function shouldNotify(status: TurnStatus): boolean {
+  return status !== "killed"
+}
+
 export function createDeduper(max: number): { mark(runId: string): boolean } {
   const seen = new Set<string>()
   return {

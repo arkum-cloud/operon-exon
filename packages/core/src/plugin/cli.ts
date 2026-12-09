@@ -14,7 +14,7 @@ import { statSync } from "node:fs"
 import path from "node:path"
 import { ADAPTERS, getAdapter } from "../cli-bridge/adapters.js"
 import { mirrorTitle, turnCloseText, turnOpenText } from "../cli-bridge/mirror.js"
-import { buildNotice, createDeduper } from "../cli-bridge/notify.js"
+import { buildNotice, createDeduper, shouldNotify } from "../cli-bridge/notify.js"
 import type { NoticeInput } from "../cli-bridge/notify.js"
 import { createBroker } from "../cli-bridge/permissions.js"
 import type { PendingPermission } from "../cli-bridge/permissions.js"
@@ -302,7 +302,7 @@ export const Plugin = define({
         yield* say(mirror.sessionID, turnCloseText(result), "cli-bridge result").pipe(step("mirror"))
       }
       yield* broker.revokeRun(result.runId).pipe(step("revoke"))
-      if (mirror.notify && mirror.parentID !== undefined) {
+      if (mirror.notify && mirror.parentID !== undefined && shouldNotify(result.status)) {
         yield* notifyLaunch(mirror.parentID, result).pipe(step("notify"))
       }
       yield* publishChanged.pipe(step("publish"))
