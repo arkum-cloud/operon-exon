@@ -9,12 +9,15 @@ import type { Context as ToolContext, Result as ToolResult } from "@opencode/sch
 import { Global } from "@opencode/util/global"
 import { AppProcess } from "@opencode/util/process"
 import { Context, Duration, Effect, Exit, Layer, Schema } from "effect"
+import { SessionMessage } from "@opencode/schema/session-message"
+import { Money } from "@opencode/schema/money"
 import { ChildProcess } from "effect/process"
 import { statSync } from "node:fs"
 import path from "node:path"
 import { Bus } from "../bus.js"
 import { ADAPTERS, getAdapter } from "../cli-bridge/adapters.js"
-import { mirrorTitle, turnCloseText, turnOpenText } from "../cli-bridge/mirror.js"
+import { formatRunning, formatResult, formatStatus as fmtStatusStr } from "../cli-bridge/format.js"
+import { mirrorTitle, turnFooter, turnOpenText } from "../cli-bridge/mirror.js"
 import { buildNotice, createDeduper, shouldNotify } from "../cli-bridge/notify.js"
 import type { NoticeInput } from "../cli-bridge/notify.js"
 import { createBroker } from "../cli-bridge/permissions.js"
@@ -145,6 +148,17 @@ function firstLine(text: string): string | undefined {
   return undefined
 }
 
+function lastLine(text: string, max: number): string | undefined {
+  const lines = text.split(/\r?\n/)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const collapsed = lines[i].replace(/\s+/g, " ").trim()
+    if (collapsed.length === 0) continue
+    if (collapsed.length <= max) return collapsed
+    return "…" + collapsed.slice(collapsed.length - (max - 1))
+  }
+  return undefined
+}
+
 function toConversation(entry: { id: string } & ConversationEntry): Cli.Conversation {
   // A turn run without a model really used the CLI's default, so the row can name it instead of a dash.
   const model = entry.model ?? ADAPTERS[entry.cli]?.defaultModel
@@ -232,6 +246,8 @@ export const Plugin = define({
       /** The session that started the turn: it gets the completion notice and the run's origin. */
       originID?: Session.ID
       notify: boolean
+      /** Live assistant turn opened on the mirror session; set only when mirror + model are both known. */
+      turn?: { id: SessionMessage.ID; sessionID: Session.ID }
     }
 
     // One failed settle step must not cancel the others: a mirror message is a convenience,
@@ -311,8 +327,38 @@ export const Plugin = define({
     const finish = Effect.fn("CliBridgePlugin.finish")(function* (result: TurnResult, mirror: Mirror) {
       yield* persist(result, mirror).pipe(step("persist"))
       yield* record(result, mirror).pipe(step("transcript"))
+      const turn = mirror.turn
+      if (turn !== undefined) {
+        const text = result.text.length > 0 ? result.text : (result.notes ?? []).join("; ")
+        const usage = result.usage ?? {}
+        yield* bus
+          .publish(SessionEvent.Text.Ended, {
+            sessionID: turn.sessionID,
+            assistantMessageID: turn.id,
+            ordinal: 0,
+            text,
+          })
+          .pipe(step("live text ended"))
+        yield* bus
+          .publish(SessionEvent.Step.Ended, {
+            sessionID: turn.sessionID,
+            assistantMessageID: turn.id,
+            finish: "stop",
+            cost: Money.USD.make(result.costUsd ?? 0),
+            tokens: {
+              input: usage["input_tokens"] ?? 0,
+              output: usage["output_tokens"] ?? 0,
+              reasoning: 0,
+              cache: {
+                read: usage["cache_read_input_tokens"] ?? 0,
+                write: usage["cache_creation_input_tokens"] ?? 0,
+              },
+            },
+          })
+          .pipe(step("live step ended"))
+      }
       if (mirror.sessionID !== undefined) {
-        yield* say(mirror.sessionID, turnCloseText(result), "cli-bridge result").pipe(step("mirror"))
+        yield* say(mirror.sessionID, turnFooter(result), "cli-bridge result").pipe(step("mirror"))
       }
       yield* broker.revokeRun(result.runId).pipe(step("revoke"))
       if (mirror.notify && mirror.originID !== undefined && shouldNotify(result.status)) {
@@ -375,11 +421,63 @@ export const Plugin = define({
         const req = withApprovals(built.req)
         const mirror = yield* openMirror(input, req, input.parentSessionID ?? context.sessionID)
 
+        // Open a live assistant turn on the mirror session when both the mirror and the caller's model are known.
+        const callerSession = yield* Effect.exit(ctx.session.get({ sessionID: context.sessionID }))
+        const callerModel = Exit.isSuccess(callerSession) ? callerSession.value.model : undefined
+        const mirrorSessionID = mirror.sessionID
+        if (mirrorSessionID !== undefined && callerModel !== undefined) {
+          const msgID = SessionMessage.ID.create()
+          const opened = yield* bus
+            .publish(SessionEvent.Step.Started, {
+              sessionID: mirrorSessionID,
+              assistantMessageID: msgID,
+              agent: context.agent,
+              model: callerModel,
+              started: Date.now(),
+            })
+            .pipe(
+              Effect.flatMap(() =>
+                bus.publish(SessionEvent.Text.Started, {
+                  sessionID: mirrorSessionID,
+                  assistantMessageID: msgID,
+                  ordinal: 0,
+                }),
+              ),
+              Effect.as({ id: msgID, sessionID: mirrorSessionID } as const),
+              Effect.catchCause((cause) =>
+                Effect.logWarning("cli-bridge: open live turn failed", { cause }).pipe(Effect.as(undefined)),
+              ),
+            )
+          if (opened !== undefined) mirror.turn = opened
+        }
+
+        const onText = (delta: string, answer: string): Effect.Effect<void> =>
+          Effect.gen(function* () {
+            yield* publishChanged.pipe(step("live changed"))
+            const turn = mirror.turn
+            if (turn !== undefined) {
+              yield* bus
+                .publish(SessionEvent.Text.Delta, {
+                  sessionID: turn.sessionID,
+                  assistantMessageID: turn.id,
+                  ordinal: 0,
+                  delta,
+                })
+                .pipe(step("live delta"))
+            }
+            if (input.wait === true) {
+              yield* context
+                .progress({ liveTail: lastLine(answer, 160), answerChars: answer.length })
+                .pipe(step("live progress"))
+            }
+          })
+
         if (input.wait === true) {
           // The registry signals the deferred inside `settle`, before the settle hook finishes; awaiting the
           // hook here is what makes the conversation readable by the very next tool call.
           const started = yield* runs.start(req, {
             wait: true,
+            onText,
             originSessionID: mirror.originID,
             mirrorSessionID: mirror.sessionID,
             mirrorTitle: mirror.title,
@@ -388,19 +486,20 @@ export const Plugin = define({
             return yield* new ToolFailure({ message: "the turn settled without a result" })
           }
           yield* finish(started.result, mirror)
-          return { content: clip(JSON.stringify(started.result, null, 2), MAX_CONTENT) }
+          return { content: clip(formatResult(started.result), MAX_CONTENT) }
         }
 
         const started = yield* runs.start(req, {
           onSettled: (result) => finish(result, mirror),
+          onText,
           originSessionID: mirror.originID,
           mirrorSessionID: mirror.sessionID,
           mirrorTitle: mirror.title,
         })
         yield* publishChanged
         // `wait:false` answers at once: the result arrives through the mirror and the notice.
-        const payload = { runId: started.runId, cli: req.cli, state: "running", conversationId: req.conversationId }
-        return { content: clip(JSON.stringify(payload, null, 2), MAX_CONTENT) }
+        const content = formatRunning({ runId: started.runId, cli: req.cli, conversationId: req.conversationId })
+        return { content: clip(content, MAX_CONTENT) }
       })
 
     const probe = (bin: string): Effect.Effect<{ available: boolean; version?: string }> =>
@@ -602,7 +701,7 @@ export const Plugin = define({
             Effect.gen(function* () {
               const snapshot = yield* runs.status(input.runId)
               if (snapshot === undefined) return yield* new ToolFailure({ message: `run not found: ${input.runId}` })
-              return { content: clip(JSON.stringify(formatStatus(snapshot), null, 2), MAX_CONTENT) }
+              return { content: clip(fmtStatusStr(snapshot), MAX_CONTENT) }
             }),
         })
 

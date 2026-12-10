@@ -21,6 +21,7 @@ const MAX_FINISHED = 50
 const STATUS_TEXT_TAIL = 4_000
 const STDERR_TAIL = 2_000
 const FORCE_KILL = Duration.seconds(5)
+export const LIVE_INTERVAL_MS = 250
 
 // ---------------------------------------------------------------------------
 // Internal record shape
@@ -42,6 +43,8 @@ interface RunRecord {
   mirrorTitle?: string
   /** Runs once, when this run settles; set by the caller that started it. */
   onSettled?: (result: TurnResult) => Effect.Effect<void>
+  /** Called each live-text tick while the run produces output; never fails the run. */
+  onText?: (delta: string, answer: string) => Effect.Effect<void>
   scope: Scope.Closeable
   deferred: Deferred.Deferred<TurnResult>
   conversationId?: string
@@ -56,6 +59,15 @@ interface RunRecord {
 export function tailText(text: string, max: number): string {
   if (text.length <= max) return text
   return "… (" + (text.length - max) + " earlier characters omitted)\n" + text.slice(text.length - max)
+}
+
+/**
+ * Returns the new delta and updated offset when `answer` has grown past `previous`,
+ * or `undefined` when nothing new has arrived yet. Pure and side-effect-free.
+ */
+export function liveChunk(answer: string, previous: number): { delta: string; previous: number } | undefined {
+  if (answer.length <= previous) return undefined
+  return { delta: answer.slice(previous), previous: answer.length }
 }
 
 /** Builds a `Cli.RunSnapshot` from the current record state. */
@@ -125,6 +137,8 @@ export interface StartOptions {
   wait?: boolean
   /** Runs when this run settles, whatever `wait` says. */
   onSettled?: (result: TurnResult) => Effect.Effect<void>
+  /** Called ~4×/s while the run produces output; a delta of new text and the full answer so far. Never fails the run. */
+  onText?: (delta: string, answer: string) => Effect.Effect<void>
   /** The session that launched the run: it receives the completion notice and shows the live run strip. */
   originSessionID?: string
   /** The session that mirrors this turn, so the client can open it; absent when the turn has no mirror. */
@@ -365,6 +379,7 @@ export function makeLayer(): Layer.Layer<Runs, never, Environment.Service> {
             scope: runScope,
             deferred,
             ...(options?.onSettled !== undefined ? { onSettled: options.onSettled } : {}),
+            ...(options?.onText !== undefined ? { onText: options.onText } : {}),
             ...(options?.originSessionID !== undefined ? { originSessionID: options.originSessionID } : {}),
             ...(options?.mirrorSessionID !== undefined ? { mirrorSessionID: options.mirrorSessionID } : {}),
             ...(options?.mirrorTitle !== undefined ? { mirrorTitle: options.mirrorTitle } : {}),
@@ -376,6 +391,23 @@ export function makeLayer(): Layer.Layer<Runs, never, Environment.Service> {
             Scope.provide(runScope),
             Effect.forkIn(runScope, { startImmediately: true }),
           )
+
+          if (record.onText !== undefined) {
+            const onTextCb = record.onText
+            yield* Effect.gen(function* () {
+              let previous = 0
+              while (!record.settled) {
+                yield* Effect.sleep(Duration.millis(LIVE_INTERVAL_MS))
+                const chunk = liveChunk(record.acc.answer, previous)
+                if (chunk !== undefined) {
+                  previous = chunk.previous
+                  yield* onTextCb(chunk.delta, record.acc.answer).pipe(
+                    Effect.catchCause((cause) => Effect.logDebug("cli-bridge: live text callback failed", { cause })),
+                  )
+                }
+              }
+            }).pipe(Effect.forkIn(runScope, { startImmediately: true }))
+          }
 
           if (options?.wait) {
             const result = yield* Deferred.await(deferred)

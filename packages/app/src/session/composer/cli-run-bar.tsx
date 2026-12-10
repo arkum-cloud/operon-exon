@@ -15,7 +15,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { sessionHref } from "@/shell/routes/session"
 import { composerLanePlacement, useComposerLaneAlignment } from "./composer-lane"
 import { formatElapsed } from "./activity-chips"
-import { cliRunName, cliRunSummary, composerCliRuns } from "./cli-runs"
+import { cliRunName, cliRunSummary, cliRunTail, composerCliRuns } from "./cli-runs"
 
 export function CliRunBar(props: { sessionID: () => string | undefined; directory: () => string }) {
   const server = useServerSDK()
@@ -116,8 +116,7 @@ export function CliRunBar(props: { sessionID: () => string | undefined; director
                 <MenuScroll viewportClass="p-1">
                   <Key each={runs()} by="runId">
                     {(run) => {
-                      const name = () =>
-                        cliRunName(run(), (id) => data.session.get(id)?.title)
+                      const name = () => cliRunName(run(), (id) => data.session.get(id)?.title)
 
                       const canNavigate = () => run().mirrorSessionID !== undefined
 
@@ -140,11 +139,28 @@ export function CliRunBar(props: { sessionID: () => string | undefined; director
                               setState("open", false)
                             }}
                           >
-                            <span class="min-w-0 flex-1 truncate text-[13px] leading-[var(--line-height-base)] tracking-[-0.04px]">
-                              <bdi>{name()}</bdi>
-                            </span>
-                            <span dir="ltr" class="shrink-0 text-[11px] tabular-nums whitespace-nowrap text-v2-text-text-muted">
-                              {formatElapsed(now() - run().startedAt, language.t)}
+                            <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span class="flex min-w-0 items-center gap-2">
+                                <span class="min-w-0 flex-1 truncate text-[13px] leading-[var(--line-height-base)] tracking-[-0.04px]">
+                                  <bdi>{name()}</bdi>
+                                </span>
+                                <span
+                                  dir="ltr"
+                                  class="shrink-0 text-[11px] tabular-nums whitespace-nowrap text-v2-text-text-muted"
+                                >
+                                  {formatElapsed(now() - run().startedAt, language.t)}
+                                </span>
+                              </span>
+                              <Show when={cliRunTail(run())}>
+                                {(tail) => (
+                                  <span
+                                    dir="auto"
+                                    class="block truncate text-[11px] leading-[var(--line-height-base)] text-v2-text-text-muted"
+                                  >
+                                    {tail()}
+                                  </span>
+                                )}
+                              </Show>
                             </span>
                           </button>
                           <IconButton

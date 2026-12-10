@@ -1,9 +1,9 @@
 import type { CliName, TurnResult } from "./types.js"
 
 // A mirrored turn lives in its own OpenCode session, one session per CLI
-// conversation: the title is the first prompt, and each turn appends two
-// synthetic messages (the ask, then the outcome) so the session reads like a
-// transcript without waking a model.
+// conversation: the title is the first prompt, then each turn appends the ask
+// as a synthetic message, the answer as a streamed assistant turn (plugged in
+// by the plugin, not here), and the footer as a second synthetic message.
 
 const TITLE_MAX = 60
 
@@ -26,7 +26,8 @@ function seconds(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`
 }
 
-export function turnCloseText(result: TurnResult): string {
+/** Returns the italicised footer line only (status, exit, usage, cost, conversation, error). */
+export function turnFooter(result: TurnResult): string {
   const footer: string[] = [`_${result.status} in ${seconds(result.durationMs)}`]
   if (result.exitCode !== null) footer[0] += `, exit ${result.exitCode}`
   if (result.usage !== undefined) {
@@ -39,5 +40,5 @@ export function turnCloseText(result: TurnResult): string {
   if (result.conversationId !== undefined) footer.push(`conversation: ${result.conversationId}`)
   if (result.error !== undefined) footer.push(`error: ${result.error}`)
   footer[footer.length - 1] += "_"
-  return [result.text, "", footer.join(" · ")].join("\n")
+  return footer.join(" · ")
 }

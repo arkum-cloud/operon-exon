@@ -5,6 +5,8 @@ import { Collapsible } from "@opencode/ui/collapsible"
 import type { IconProps } from "@opencode/ui/icon"
 import { TextShimmer } from "@opencode/ui/text-shimmer"
 import { createDisclosure } from "./disclosure"
+import { Markdown } from "./markdown"
+import { toolOutputKind } from "./tool-output-format"
 
 export type TriggerTitle = {
   title: string
@@ -245,9 +247,32 @@ export function GenericTool(props: {
   status?: string
   hideDetails?: boolean
   input?: GenericToolInput
+  output?: string
+  // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- open per-tool metadata, same as ToolProps
+  metadata?: Record<string, unknown>
   action?: JSX.Element
 }) {
   const i18n = useI18n()
+
+  const pending = () => props.status === "streaming" || props.status === "running"
+
+  const truncated = () => (props.output?.length ?? 0) > 20000
+
+  const displayOutput = () => {
+    if (!props.output) return undefined
+
+    return truncated() ? props.output.slice(0, 20000) : props.output
+  }
+
+  const subtitle = () => {
+    if (pending()) {
+      const tail = Option.getOrUndefined(labelValue(props.metadata?.liveTail))
+
+      if (tail !== undefined) return tail
+    }
+
+    return label(props.input)
+  }
 
   return (
     <BasicTool
@@ -255,11 +280,37 @@ export function GenericTool(props: {
       status={props.status}
       trigger={{
         title: i18n.t("ui.basicTool.called", { tool: props.tool }),
-        subtitle: label(props.input),
+        subtitle: subtitle(),
         args: args(props.input),
       }}
       hideDetails={props.hideDetails}
+      hasContent={!!props.output?.trim()}
+      defaultOpen={false}
       action={props.action}
-    />
+    >
+      <Show when={displayOutput()}>
+        {(output) => (
+          <div
+            data-component="tool-output"
+            data-scrollable
+            tabIndex={0}
+            role="region"
+            aria-label={i18n.t("ui.scrollView.ariaLabel")}
+          >
+            <Switch>
+              <Match when={toolOutputKind(output()) === "markdown"}>
+                <Markdown text={output()} />
+              </Match>
+              <Match when={true}>
+                <pre data-component="tool-output-text">{output()}</pre>
+              </Match>
+            </Switch>
+            <Show when={truncated()}>
+              <span>{i18n.t("ui.basicTool.outputTruncated", { total: props.output!.length })}</span>
+            </Show>
+          </div>
+        )}
+      </Show>
+    </BasicTool>
   )
 }

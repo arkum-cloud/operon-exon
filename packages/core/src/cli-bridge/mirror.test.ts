@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mirrorTitle, turnCloseText, turnOpenText } from "./mirror.js"
+import { mirrorTitle, turnFooter, turnOpenText } from "./mirror.js"
 import type { TurnResult } from "./types.js"
 
 describe("mirrorTitle", () => {
@@ -35,7 +35,7 @@ describe("turnOpenText", () => {
   })
 })
 
-describe("turnCloseText", () => {
+describe("turnFooter", () => {
   const base: TurnResult = {
     runId: "r1",
     cli: "agy",
@@ -45,29 +45,34 @@ describe("turnCloseText", () => {
     exitCode: 0,
   }
 
-  test("puts the answer first and a duration footer last", () => {
-    expect(turnCloseText(base)).toBe("done\n\n_completed in 1.5s, exit 0_")
+  test("returns a duration footer with status and exit code", () => {
+    expect(turnFooter(base)).toBe("_completed in 1.5s, exit 0_")
   })
 
-  test("appends usage, cost and the conversation id inside the footer", () => {
-    const out = turnCloseText({
+  test("appends usage, cost and the conversation id", () => {
+    const out = turnFooter({
       ...base,
       usage: { input_tokens: 12, output_tokens: 0, cache_read: 3 },
       costUsd: 0.0123,
       conversationId: "conv-9",
     })
     expect(out).toBe(
-      "done\n\n_completed in 1.5s, exit 0 · usage: input_tokens 12, cache_read 3 · cost: $0.0123 · conversation: conv-9_",
+      "_completed in 1.5s, exit 0 · usage: input_tokens 12, cache_read 3 · cost: $0.0123 · conversation: conv-9_",
     )
   })
 
   test("reports the error of a failed turn", () => {
-    const out = turnCloseText({ ...base, status: "error", text: "", error: "boom", exitCode: 1 })
-    expect(out).toBe("\n\n_error in 1.5s, exit 1 · error: boom_")
+    const out = turnFooter({ ...base, status: "error", text: "", error: "boom", exitCode: 1 })
+    expect(out).toBe("_error in 1.5s, exit 1 · error: boom_")
   })
 
   test("omits the exit code when the process never produced one", () => {
-    const out = turnCloseText({ ...base, status: "timeout", exitCode: null })
-    expect(out).toBe("done\n\n_timeout in 1.5s_")
+    const out = turnFooter({ ...base, status: "timeout", exitCode: null })
+    expect(out).toBe("_timeout in 1.5s_")
+  })
+
+  test("the answer text never appears in the footer", () => {
+    const out = turnFooter({ ...base, text: "this is the answer content" })
+    expect(out).not.toContain("this is the answer content")
   })
 })

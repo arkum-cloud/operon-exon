@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Deferred, Effect, Scope } from "effect"
-import { approvalEnv, buildSnapshot, evictFinished, tailText } from "./registry.js"
+import { approvalEnv, buildSnapshot, evictFinished, liveChunk, tailText } from "./registry.js"
 import { emptyAccumulator } from "./types.js"
 import type { TurnRequest, TurnResult, TurnStatus } from "./types.js"
 
@@ -94,6 +94,41 @@ describe("approvalEnv", () => {
     for (const name of Object.keys(approvalEnv(approvals, "run_abc", "conv_1"))) {
       expect(source).toContain(`process.env.${name}`)
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// liveChunk
+// ---------------------------------------------------------------------------
+
+describe("liveChunk", () => {
+  test("returns undefined when answer is at or below previous", () => {
+    expect(liveChunk("hello", 5)).toBeUndefined()
+    expect(liveChunk("hello", 10)).toBeUndefined()
+    expect(liveChunk("", 0)).toBeUndefined()
+  })
+
+  test("returns delta and updated previous on growth", () => {
+    const result = liveChunk("hello world", 5)
+    expect(result).toEqual({ delta: " world", previous: 11 })
+  })
+
+  test("returns the full string when previous is 0", () => {
+    const result = liveChunk("abc", 0)
+    expect(result).toEqual({ delta: "abc", previous: 3 })
+  })
+
+  test("successive ticks advance previous and emit only new bytes", () => {
+    const answer1 = "hello"
+    const r1 = liveChunk(answer1, 0)
+    expect(r1).toEqual({ delta: "hello", previous: 5 })
+
+    const answer2 = "hello world"
+    const r2 = liveChunk(answer2, r1!.previous)
+    expect(r2).toEqual({ delta: " world", previous: 11 })
+
+    const r3 = liveChunk(answer2, r2!.previous)
+    expect(r3).toBeUndefined()
   })
 })
 

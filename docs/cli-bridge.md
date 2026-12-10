@@ -96,6 +96,33 @@ GUI side:
 - Opening a row shows the transcript, the approvals of that conversation, the permanent grants, and a composer that
   starts a new turn. `Arrêter` / `Stop` kills the running turn with `close({ kill: true })`.
 
+## Live text
+
+- **A 250 ms ticker, in the run's scope.** When `StartOptions.onText` is set, `makeLayer` forks a scoped fiber that
+  samples `record.acc.answer` every `LIVE_INTERVAL_MS`, hands the new suffix and the full answer to the callback, and
+  stops once `record.settled`. The decision is the pure `liveChunk(answer, previous)`, tested without spawning a
+  process (`registry.test.ts`). A callback that fails or dies is logged at debug level and never fails the run: live
+  text is a convenience layered on the child process, like the mirror and the approvals.
+- **Three surfaces, one source.** The callback is wired on both `runs.start` calls in `launch`: the composer pill's
+  popover reads the newest line of `textTail` (`cliRunTail`), a `wait: true` tool row shows it as its subtitle through
+  the `progress` metadata (`metadata.liveTail`, capped at 160 chars, by `lastLine` in `cli.ts`), and the mirror session
+  receives `Step.Started` / `Text.Started` / `Text.Delta` / `Text.Ended` / `Step.Ended` so the answer streams as a
+  normal assistant turn. All three read the same accumulator; nothing re-parses the CLI's output.
+- **The mirror turn is display-only.** It publishes no execution events and never sets the session busy, so the mirror
+  stays idle and no model runs. `agent` and `model` are copied from the caller session; when that session has no model
+  the turn is not opened at all and the mirror keeps the footer-only behaviour. Cost and tokens on `Step.Ended` are the
+  CLI's own report (`Money.USD.make(result.costUsd ?? 0)`, `input`/`output`/`cache.read`/`cache.write` mapped from
+  `result.usage`), not a computation of ours.
+- **Deltas are ephemeral.** `Text.Delta` is applied only by a client that saw `Text.Started` (the store keeps a
+  per-part streaming set); a client that opens the mirror mid-run shows an empty text part until `Text.Ended` rewrites
+  the full text. That is why `Text.Ended` carries `result.text` (or the joined notes when the answer is empty) instead
+  of being a no-op.
+- **The footer stays a footer.** `turnFooter(result)` returns only the italicised status line (duration, exit, usage,
+  cost, conversation, error) and never the answer, because the answer now lives in its own turn. `turnCloseText` is
+  gone; a test asserts the answer never appears in the footer.
+- **`changed` fires ~4×/s while a run produces text.** The pill and the panel re-read the `runs` list on every tick
+  that produced a delta, not on every tick: a run that is thinking without emitting text publishes nothing.
+
 ## Invariants
 
 - **Runs are in memory, conversations are stored.** A run snapshot, its answer tail and its logs disappear when the
@@ -179,11 +206,11 @@ GUI side:
   caller's tab. After the top-level mirror change (see above), the row's normal `sessionHref` points at a root session;
   verified live on the rebuilt binary: `/server/<base64 key>/session/ses_da3a0c5b5ffe…` loaded as its own tab, titled
   `claude · Write the numbers 1 to 40, one per line, with a short sente…`, with a second tab for the caller beside it.
-  **Known limit of that page:** the mirror's two messages are `synthetic` notices, and the default timeline preset
-  (`detailed`) places notices in a collapsed **Updates** group, so the page reads as empty until that group is clicked.
-  Opening it showed `cli-bridge turn`; the text is in `session_message` and in `GET /api/session/<id>/message`, but the
-  transcript does not show it unasked. Nothing supported promotes a synthetic row into a `user` or `assistant` message:
-  those come from `SessionEvent.InboxDelivered`, which needs a turn to promote the inbox, and a mirror never runs one.
+  **Known limit of that page:** the ask and the footer are `synthetic` notices, and the default timeline preset
+  (`detailed`) places notices in a collapsed **Updates** group, so the prompt and the footer are hidden until that group
+  is clicked; the answer itself is now a streamed `assistant` turn and shows on its own (see "Live text"). Nothing
+  supported promotes a synthetic row into a `user` or `assistant` message: those come from
+  `SessionEvent.InboxDelivered`, which needs a turn to promote the inbox, and a mirror never runs one.
 - **One resume source.** The flag that resumes a conversation (`--resume` for `claude`, `--conversation` for `agy`)
   is declared once in `Cli.ResumeSpec` and used both by `adapters.ts` to launch and by the panel to copy a command.
   Why: a copied command that drifts from the launcher is a silent lie.
@@ -199,19 +226,19 @@ transcript.
 
 ## Failure modes
 
-| Symptom                                                                                  | Cause                                                                    |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `unknown conversation: <id>`                                                             | RPC `send` on an id the store never recorded or already evicted.         |
-| `run not found: <id>`                                                                    | `cli_status`, `cli_logs`, `cli_close` or RPC `close` after a restart.    |
-| `cwd is not a directory: <path>`                                                         | `cli_start` / `cli_send` with a `cwd` that does not exist.               |
-| `prompt must be a non-empty string`                                                      | An empty prompt reaches `buildTurnRequest`.                              |
-| `permission must be safe, edits or full`                                                 | A `permission` value outside `Cli.Permission`.                           |
-| `unknown cli: <name>; known: claude, agy`                                                | `cli` outside `Cli.CliName`.                                             |
-| `unknown conversationId; pass cli to continue a conversation this plugin did not record` | `cli_send` on an unknown conversation without `cli`.                     |
-| `the turn settled without a result`                                                      | The child exited without producing a result (rare; read `cli_logs`).     |
-| `<what> timed out after <n> s` (panel)                                                   | The server did not answer a panel call in time; `<what>` names the call. |
+| Symptom                                                                                                 | Cause                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unknown conversation: <id>`                                                                            | RPC `send` on an id the store never recorded or already evicted.                                                                                   |
+| `run not found: <id>`                                                                                   | `cli_status`, `cli_logs`, `cli_close` or RPC `close` after a restart.                                                                              |
+| `cwd is not a directory: <path>`                                                                        | `cli_start` / `cli_send` with a `cwd` that does not exist.                                                                                         |
+| `prompt must be a non-empty string`                                                                     | An empty prompt reaches `buildTurnRequest`.                                                                                                        |
+| `permission must be safe, edits or full`                                                                | A `permission` value outside `Cli.Permission`.                                                                                                     |
+| `unknown cli: <name>; known: claude, agy`                                                               | `cli` outside `Cli.CliName`.                                                                                                                       |
+| `unknown conversationId; pass cli to continue a conversation this plugin did not record`                | `cli_send` on an unknown conversation without `cli`.                                                                                               |
+| `the turn settled without a result`                                                                     | The child exited without producing a result (rare; read `cli_logs`).                                                                               |
+| `<what> timed out after <n> s` (panel)                                                                  | The server did not answer a panel call in time; `<what>` names the call.                                                                           |
 | `No directory or command named "…/permission-mcp.cjs"` in the CLI's MCP log, then every tool call fails | The generated MCP config used the compiled binary as `command` (fixed in `resolvePermissionRuntime`); reinstall the binary and restart the server. |
-| A copied resume command fails in the terminal                                            | The CLI stores conversations in its own home, not per project.           |
+| A copied resume command fails in the terminal                                                           | The CLI stores conversations in its own home, not per project.                                                                                     |
 
 ### An empty panel while `cli_list` still counts conversations
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Cli } from "@opencode/schema/cli"
-import { cliRunName, cliRunSummary, composerCliRuns, runningCliRuns } from "./cli-runs"
+import { cliRunName, cliRunSummary, cliRunTail, composerCliRuns, runningCliRuns } from "./cli-runs"
 
 function makeRun(overrides: Partial<Cli.RunSnapshot> = {}): Cli.RunSnapshot {
   return {
@@ -127,5 +127,27 @@ describe("cliRunName", () => {
   test("falls back to cli when mirrorSessionID is absent", () => {
     const run = makeRun({ cli: "claude" })
     expect(cliRunName(run, () => "some title")).toBe("claude")
+  })
+})
+
+describe("cliRunTail", () => {
+  test("returns undefined for a settled run", () => {
+    expect(cliRunTail(makeRun({ state: "completed", textTail: "done" }))).toBeUndefined()
+    expect(cliRunTail(makeRun({ state: "error", textTail: "boom" }))).toBeUndefined()
+  })
+
+  test("returns undefined when the run has no output yet", () => {
+    expect(cliRunTail(makeRun({ textTail: "" }))).toBeUndefined()
+    expect(cliRunTail(makeRun({ textTail: "  \n\t " }))).toBeUndefined()
+  })
+
+  test("returns the last non-empty line, whitespace collapsed", () => {
+    expect(cliRunTail(makeRun({ textTail: "first line\nsecond   line\n\n" }))).toBe("second line")
+  })
+
+  test("caps the line at 200 characters, keeping the end", () => {
+    const tail = cliRunTail(makeRun({ textTail: "a".repeat(250) }))
+    expect(tail).toBe("…" + "a".repeat(199))
+    expect(tail!.length).toBe(200)
   })
 })

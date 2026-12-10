@@ -751,6 +751,7 @@
     height: auto;
     max-height: 240px;
     overflow-y: auto;
+    overflow-x: auto; /* plugin output and JSON are not wrapped */
     scrollbar-width: none;
     -ms-overflow-style: none;
 
