@@ -294,6 +294,33 @@ describe("claude parseLine — partial messages", () => {
     expect(acc.usage).toEqual({ input_tokens: 3 })
   })
 
+  test("one assistant event per content block repeats the same text once, not per block", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(stream("message_start", { message: { id: "msg_1" } }), acc)
+    ADAPTERS.claude.parseLine(stream("content_block_delta", { delta: { type: "text_delta", text: "Bonjour" } }), acc)
+    ADAPTERS.claude.parseLine(
+      JSON.stringify({ type: "assistant", message: { id: "msg_1", content: [{ type: "thinking", thinking: "hmm" }] } }),
+      acc,
+    )
+    ADAPTERS.claude.parseLine(
+      JSON.stringify({ type: "assistant", message: { id: "msg_1", content: [{ type: "text", text: "Bonjour" }] } }),
+      acc,
+    )
+    expect(acc.answer).toBe("Bonjour")
+  })
+
+  test("a message that streamed no text is appended on its assistant event", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(stream("message_start", { message: { id: "msg_1" } }), acc)
+    ADAPTERS.claude.parseLine(stream("content_block_delta", { delta: { type: "text_delta", text: "first" } }), acc)
+    ADAPTERS.claude.parseLine(stream("message_start", { message: { id: "msg_2" } }), acc)
+    ADAPTERS.claude.parseLine(
+      JSON.stringify({ type: "assistant", message: { id: "msg_2", content: [{ type: "text", text: "second" }] } }),
+      acc,
+    )
+    expect(acc.answer).toBe("firstsecond")
+  })
+
   test("an assistant message that streamed nothing is still appended", () => {
     const acc = emptyAccumulator()
     ADAPTERS.claude.parseLine(stream("message_start", { message: { id: "msg_1" } }), acc)

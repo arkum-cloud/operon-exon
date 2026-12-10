@@ -113,18 +113,23 @@ const claudeAdapter: Adapter = {
       if (!isPlainObject(o.event)) return
       const event = o.event
       if (event.type === "message_start" && isPlainObject(event.message) && typeof event.message.id === "string") {
-        acc.streamedMessageID = event.message.id
+        acc.currentMessageID = event.message.id
         return
       }
       // Only visible prose: `thinking_delta` and `input_json_delta` stay out of the answer.
       if (event.type === "content_block_delta" && isPlainObject(event.delta)) {
-        if (event.delta.type === "text_delta" && typeof event.delta.text === "string") acc.answer += event.delta.text
+        if (event.delta.type === "text_delta" && typeof event.delta.text === "string") {
+          acc.answer += event.delta.text
+          if (acc.currentMessageID !== undefined) acc.streamedMessageID = acc.currentMessageID
+        }
       }
       return
     }
 
     if (o.type === "assistant") {
       if (isPlainObject(o.message)) {
+        // Claude emits one `assistant` event per content block of the same message, so a message that
+        // streamed text stays marked for all of them; clearing on the first repeat re-added the whole answer.
         const streamed = typeof o.message.id === "string" && o.message.id === acc.streamedMessageID
         if (!streamed && Array.isArray(o.message.content)) {
           for (const block of o.message.content) {
@@ -134,7 +139,6 @@ const claudeAdapter: Adapter = {
             }
           }
         }
-        if (streamed) acc.streamedMessageID = undefined
         mergeUsage(acc, o.message.usage)
       }
       return

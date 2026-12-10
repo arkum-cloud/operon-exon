@@ -95,6 +95,13 @@ GUI side:
   which picks its own model and never reports it.
 - Opening a row shows the transcript, the approvals of that conversation, the permanent grants, and a composer that
   starts a new turn. `Arrêter` / `Stop` kills the running turn with `close({ kill: true })`.
+- **The answer is appended once.** `claude` needs `--include-partial-messages` for its prose to arrive as
+  `stream_event` / `content_block_delta` text, and it then repeats the whole message in trailing `assistant` events —
+  **one per content block**, so a message yields a `thinking` event and then a `text` event with the same
+  `message.id`. `Accumulator.currentMessageID` remembers the message a text delta belongs to and
+  `streamedMessageID` marks the one that already streamed; the `assistant` branch appends only for an unmarked id and
+  keeps the mark for the whole message. Clearing it on the first repeat re-added the full answer: a 500-word turn was
+  stored as 6 732 characters, the opening sentence twice.
 
 ## Live text
 
@@ -113,10 +120,13 @@ GUI side:
   the turn is not opened at all and the mirror keeps the footer-only behaviour. Cost and tokens on `Step.Ended` are the
   CLI's own report (`Money.USD.make(result.costUsd ?? 0)`, `input`/`output`/`cache.read`/`cache.write` mapped from
   `result.usage`), not a computation of ours.
-- **Deltas are ephemeral.** `Text.Delta` is applied only by a client that saw `Text.Started` (the store keeps a
-  per-part streaming set); a client that opens the mirror mid-run shows an empty text part until `Text.Ended` rewrites
-  the full text. That is why `Text.Ended` carries `result.text` (or the joined notes when the answer is empty) instead
-  of being a no-op.
+- **Deltas are ephemeral, the overlay is not.** `Text.Delta` is applied only by a client that saw `Text.Started` (the
+  store keeps a per-part streaming set), and nothing persists the text before the turn ends. The mirror turn therefore
+  writes the streamed answer into `LiveText` (`session/runner/live-text.ts`) exactly like the session runner does:
+  `set(id, "")` when the turn opens, `set(id, answer)` on every delta, `clear(id)` after `Text.Ended`. Message reads
+  overlay that map, so a client that opens the mirror mid-run sees the answer grow instead of an empty part; without
+  it the mirror stayed blank until `Text.Ended` rewrote the full text. That is also why `Text.Ended` carries
+  `result.text` (or the joined notes when the answer is empty) instead of being a no-op.
 - **The footer stays a footer.** `turnFooter(result)` returns only the italicised status line (duration, exit, usage,
   cost, conversation, error) and never the answer, because the answer now lives in its own turn. `turnCloseText` is
   gone; a test asserts the answer never appears in the footer.
