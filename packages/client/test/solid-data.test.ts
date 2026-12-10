@@ -2188,7 +2188,7 @@ async function wait(check: () => boolean) {
   }
 }
 
-test("a text or reasoning part already open when its message was read waits for its full text", async () => {
+test("a text part already open when its message was read follows the deltas, a reasoning part waits", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const api = OpenCode.make({
     baseUrl: "http://opencode.local",
@@ -2241,11 +2241,12 @@ test("a text or reasoning part already open when its message was read waits for 
     await setup.data.session.message.sync("ses_midstream")
     emit("session.reasoning.delta", { delta: "nking" })
     emit("session.text.delta", { delta: "lo" })
-    // Only the tail of each part arrived here, so neither shows it.
+    // The read returned the text streamed so far (empty here), so the delta continues it. Reasoning
+    // has no live overlay, so its tail alone would be wrong and it still waits for its full text.
     expect(content()).toMatchObject({
       content: [
         { type: "reasoning", text: "" },
-        { type: "text", text: "" },
+        { type: "text", text: "lo" },
       ],
     })
 
@@ -2267,7 +2268,71 @@ test("a text or reasoning part already open when its message was read waits for 
   }
 })
 
-test("a start seen before its message was read does not mark the loaded part as streaming", async () => {
+test("a mirror read mid-turn continues with the deltas until the ended text replaces it", async () => {
+  const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
+  const api = OpenCode.make({
+    baseUrl: "http://opencode.local",
+    fetch: async () =>
+      Response.json({
+        data: [
+          {
+            id: "msg_assistant",
+            type: "assistant",
+            agent: "build",
+            model: { providerID: "provider", id: "model" },
+            time: { created: 1 },
+            // `LiveText` overlays what the CLI streamed so far onto the open part.
+            content: [{ type: "text", text: "La soie est l'une" }],
+          },
+        ],
+        cursor: {},
+      }),
+  })
+  const setup = createRoot((dispose) => ({
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: {
+        on: () => () => {},
+        listen(handler) {
+          listeners.add(handler)
+          return () => listeners.delete(handler)
+        },
+      },
+    }),
+    dispose,
+  }))
+  let seq = 0
+  const emit = (type: string, data: object) => {
+    const event = {
+      id: `evt_${++seq}`,
+      created: 2,
+      type,
+      durable: { aggregateID: "ses_mirror", seq, version: 1 },
+      data: { sessionID: "ses_mirror", assistantMessageID: "msg_assistant", ordinal: 0, ...data },
+    } as OpenCodeEvent
+    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+  }
+  const content = () => setup.data.session.message.get("ses_mirror", "msg_assistant")
+  try {
+    await setup.data.session.message.sync("ses_mirror")
+    emit("session.text.delta", { delta: " des matières" })
+    expect(content()).toMatchObject({ content: [{ type: "text", text: "La soie est l'une des matières" }] })
+    emit("session.text.delta", { delta: " les plus anciennes." })
+    expect(content()).toMatchObject({
+      content: [{ type: "text", text: "La soie est l'une des matières les plus anciennes." }],
+    })
+
+    emit("session.text.ended", { text: "La soie est l'une des matières les plus anciennes." })
+    expect(content()).toMatchObject({
+      content: [{ type: "text", text: "La soie est l'une des matières les plus anciennes." }],
+    })
+  } finally {
+    setup.dispose()
+  }
+})
+
+test("a read that returned the text streamed so far is continued by the following deltas", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const api = OpenCode.make({
     baseUrl: "http://opencode.local",
@@ -2321,7 +2386,7 @@ test("a start seen before its message was read does not mark the loaded part as 
     emit("session.text.delta", { delta: "Hel" })
     await setup.data.session.message.sync("ses_midstream")
     emit("session.text.delta", { delta: "lo" })
-    expect(content()).toMatchObject({ content: [{}, { type: "text", text: "" }] })
+    expect(content()).toMatchObject({ content: [{}, { type: "text", text: "lo" }] })
 
     emit("session.text.ended", { text: "Hello" })
     expect(content()).toMatchObject({ content: [{}, { type: "text", text: "Hello" }] })
@@ -2334,7 +2399,7 @@ test("a start seen before its message was read does not mark the loaded part as 
     await setup.data.session.message.sync("ses_midstream")
     expect(content()).toMatchObject({ content: [{}, { type: "text", text: "" }] })
     emit("session.text.delta", { ordinal: 1, delta: "lo" })
-    expect(content()).toMatchObject({ content: [{}, { type: "text", text: "" }] })
+    expect(content()).toMatchObject({ content: [{}, { type: "text", text: "lo" }] })
 
     emit("session.text.ended", { ordinal: 1, text: "Hello" })
     expect(content()).toMatchObject({ content: [{}, { type: "text", text: "Hello" }] })

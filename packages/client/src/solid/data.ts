@@ -1236,7 +1236,11 @@ export function createData(config: CreateDataInput) {
         return
       case "session.text.delta":
         message.editText(event.data.sessionID, event.data.assistantMessageID, (text) => {
-          if (!streaming.has(streamKey("text", event.data)) && text.text === "") return
+          // A read mid-stream returns the text streamed so far (`LiveText`), so the deltas that follow
+          // continue exactly where it stopped. Adopt the part instead of waiting for `Text.Ended`:
+          // a mirror opened mid-run used to stay blank for the whole turn.
+          const key = streamKey("text", event.data)
+          if (!streaming.has(key)) streaming.add(key)
           text.text += event.data.delta
         })
         return

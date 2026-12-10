@@ -127,6 +127,12 @@ GUI side:
   overlay that map, so a client that opens the mirror mid-run sees the answer grow instead of an empty part; without
   it the mirror stayed blank until `Text.Ended` rewrote the full text. That is also why `Text.Ended` carries
   `result.text` (or the joined notes when the answer is empty) instead of being a no-op.
+- **The client follows a part it did not see start.** `packages/client/src/solid/data.ts` used to drop text deltas
+  when it had no streaming key for the part and the loaded text was empty, and waited for `Text.Ended`. That is
+  upstream's rule (opencode#68097) for a server that reads open parts back empty; with the overlay a read returns
+  the text so far, so the deltas that follow continue exactly where it stopped and the part adopts them. The reducer
+  test `a mirror read mid-turn continues with the deltas until the ended text replaces it` pins it. Reasoning deltas
+  keep the old rule: there is no reasoning overlay, so their tail alone would be wrong.
 - **The footer stays a footer.** `turnFooter(result)` returns only the italicised status line (duration, exit, usage,
   cost, conversation, error) and never the answer, because the answer now lives in its own turn. `turnCloseText` is
   gone; a test asserts the answer never appears in the footer.
