@@ -31,6 +31,11 @@ describe("claude adapter — new turn", () => {
     expect(args).toContain("--verbose")
   })
 
+  test("asks for partial messages so the live tail has deltas to sample", () => {
+    const { args } = ADAPTERS.claude.prepare(req())
+    expect(args).toContain("--include-partial-messages")
+  })
+
   test("new turn uses --session-id", () => {
     const { args, conversationId } = ADAPTERS.claude.prepare(req())
     expect(args).toContain("--session-id")
@@ -246,6 +251,59 @@ describe("agy adapter — conversationId on PreparedTurn", () => {
 // ---------------------------------------------------------------------------
 // claude parseLine — event parsing
 // ---------------------------------------------------------------------------
+
+describe("claude parseLine — partial messages", () => {
+  function stream(type: string, extra: Record<string, unknown> = {}): string {
+    return JSON.stringify({ type: "stream_event", event: { type, ...extra } })
+  }
+
+  test("accumulates text_delta chunks as they arrive", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(stream("message_start", { message: { id: "msg_1", role: "assistant" } }), acc)
+    ADAPTERS.claude.parseLine(stream("content_block_delta", { delta: { type: "text_delta", text: "Comp" } }), acc)
+    ADAPTERS.claude.parseLine(stream("content_block_delta", { delta: { type: "text_delta", text: "ris" } }), acc)
+    expect(acc.answer).toBe("Compris")
+  })
+
+  test("ignores thinking and tool-input deltas", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(stream("message_start", { message: { id: "msg_1" } }), acc)
+    ADAPTERS.claude.parseLine(
+      stream("content_block_delta", { delta: { type: "thinking_delta", thinking: "hmm" } }),
+      acc,
+    )
+    ADAPTERS.claude.parseLine(
+      stream("content_block_delta", { delta: { type: "input_json_delta", partial_json: "{}" } }),
+      acc,
+    )
+    expect(acc.answer).toBe("")
+  })
+
+  test("the trailing assistant event does not append the streamed text twice", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(stream("message_start", { message: { id: "msg_1" } }), acc)
+    ADAPTERS.claude.parseLine(stream("content_block_delta", { delta: { type: "text_delta", text: "Bonjour" } }), acc)
+    ADAPTERS.claude.parseLine(
+      JSON.stringify({
+        type: "assistant",
+        message: { id: "msg_1", content: [{ type: "text", text: "Bonjour" }], usage: { input_tokens: 3 } },
+      }),
+      acc,
+    )
+    expect(acc.answer).toBe("Bonjour")
+    expect(acc.usage).toEqual({ input_tokens: 3 })
+  })
+
+  test("an assistant message that streamed nothing is still appended", () => {
+    const acc = emptyAccumulator()
+    ADAPTERS.claude.parseLine(stream("message_start", { message: { id: "msg_1" } }), acc)
+    ADAPTERS.claude.parseLine(
+      JSON.stringify({ type: "assistant", message: { id: "msg_2", content: [{ type: "text", text: "second turn" }] } }),
+      acc,
+    )
+    expect(acc.answer).toBe("second turn")
+  })
+})
 
 describe("claude parseLine — system init", () => {
   test("extracts session_id from init event", () => {

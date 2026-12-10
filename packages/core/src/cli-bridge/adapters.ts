@@ -71,6 +71,9 @@ const claudeAdapter: Adapter = {
     // SAFETY: isResume guards that conversationId is a non-empty string.
     const conversationId = isResume ? (req.conversationId as string) : randomUUID()
     const args = ["--print", "--output-format", "stream-json", "--verbose"]
+    // Without partial messages the CLI repeats the whole answer once per assistant turn, which leaves nothing for the
+    // live tail to sample: the composer pill and the mirror would stay empty until the turn ends.
+    args.push("--include-partial-messages")
 
     if (isResume) {
       args.push(Cli.ResumeSpec.claude.flag, conversationId)
@@ -106,9 +109,24 @@ const claudeAdapter: Adapter = {
       return
     }
 
+    if (o.type === "stream_event") {
+      if (!isPlainObject(o.event)) return
+      const event = o.event
+      if (event.type === "message_start" && isPlainObject(event.message) && typeof event.message.id === "string") {
+        acc.streamedMessageID = event.message.id
+        return
+      }
+      // Only visible prose: `thinking_delta` and `input_json_delta` stay out of the answer.
+      if (event.type === "content_block_delta" && isPlainObject(event.delta)) {
+        if (event.delta.type === "text_delta" && typeof event.delta.text === "string") acc.answer += event.delta.text
+      }
+      return
+    }
+
     if (o.type === "assistant") {
       if (isPlainObject(o.message)) {
-        if (Array.isArray(o.message.content)) {
+        const streamed = typeof o.message.id === "string" && o.message.id === acc.streamedMessageID
+        if (!streamed && Array.isArray(o.message.content)) {
           for (const block of o.message.content) {
             // Thinking blocks are excluded so internal reasoning never enters acc.answer.
             if (isPlainObject(block) && block.type === "text" && typeof block.text === "string") {
@@ -116,6 +134,7 @@ const claudeAdapter: Adapter = {
             }
           }
         }
+        if (streamed) acc.streamedMessageID = undefined
         mergeUsage(acc, o.message.usage)
       }
       return

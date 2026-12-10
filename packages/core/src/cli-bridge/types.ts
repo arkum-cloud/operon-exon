@@ -46,6 +46,11 @@ export interface Accumulator {
   error?: string
   /** Set to true when a terminal event (result / done) has been parsed. */
   done: boolean
+  /**
+   * The assistant message whose text already arrived as `stream_event` deltas. Claude repeats that whole text in a
+   * trailing `assistant` event, so the message id keeps the answer from being counted twice.
+   */
+  streamedMessageID?: string
   /** All successfully parsed JSON objects from stdout, capped at MAX_EVENTS. */
   events: unknown[]
   /** Raw lines that could not be parsed as JSON objects, capped at MAX_RAW_LINES. */
