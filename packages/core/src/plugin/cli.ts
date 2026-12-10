@@ -29,6 +29,7 @@ import type { ConversationEntry } from "../cli-bridge/store.js"
 import { mapTurnStatus } from "../cli-bridge/types.js"
 import type { CliName, Permission, TurnRequest, TurnResult } from "../cli-bridge/types.js"
 import { SessionEvent } from "../session/event.js"
+import { LiveText } from "../session/runner/live-text.js"
 
 // ---------------------------------------------------------------------------
 // Bounds
@@ -339,6 +340,7 @@ export const Plugin = define({
             text,
           })
           .pipe(step("live text ended"))
+        LiveText.clear(turn.id)
         yield* bus
           .publish(SessionEvent.Step.Ended, {
             sessionID: turn.sessionID,
@@ -448,7 +450,13 @@ export const Plugin = define({
                 Effect.logWarning("cli-bridge: open live turn failed", { cause }).pipe(Effect.as(undefined)),
               ),
             )
-          if (opened !== undefined) mirror.turn = opened
+          if (opened !== undefined) {
+            // Deltas are only published, never persisted, so the mirror's text part stays empty on disk.
+            // The session runner overlays the text streamed so far onto message reads; a mirror turn has to
+            // do the same, otherwise a client opening it mid-turn sees nothing until `Text.Ended`.
+            LiveText.set(msgID, "")
+            mirror.turn = opened
+          }
         }
 
         const onText = (delta: string, answer: string): Effect.Effect<void> =>
@@ -456,6 +464,7 @@ export const Plugin = define({
             yield* publishChanged.pipe(step("live changed"))
             const turn = mirror.turn
             if (turn !== undefined) {
+              LiveText.set(turn.id, answer)
               yield* bus
                 .publish(SessionEvent.Text.Delta, {
                   sessionID: turn.sessionID,
