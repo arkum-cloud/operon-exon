@@ -43,6 +43,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("artifacts.update", (ctx) => artifact.update(ctx.params.artifactID, ctx.query, ctx.payload, ctx.request))
       .handle("artifacts.delete", (ctx) => artifact.remove(ctx.params.artifactID, ctx.query, ctx.request))
       .handleRaw("artifacts.view", (ctx) => artifact.view(ctx.params.artifactID, ctx.query, ctx.request))
+      .handleRaw("artifacts.shared", (ctx) => artifact.shared(ctx.request))
       .handle("schedule.create", (ctx) => schedule.create(ctx.payload))
       .handle("schedule.list", (ctx) => schedule.list(ctx.query.sessionID))
       .handle("schedule.get", (ctx) => schedule.get(ctx.params.scheduleID))

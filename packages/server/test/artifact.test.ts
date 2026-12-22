@@ -2,7 +2,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
 import { OpenCode } from "@opencode/client"
-import { Effect } from "effect"
+import { Global } from "@opencode/util/global"
+import { Context, Effect } from "effect"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { serveRoutes } from "./fixture/routes"
@@ -94,9 +95,9 @@ export default {
 
     yield* Effect.promise(async () => {
       // Disabled location returns ForbiddenError
-      await expect(
-        api.experimental.artifacts.list({ location: { directory: disabled } }),
-      ).rejects.toMatchObject({ _tag: "ForbiddenError" })
+      await expect(api.experimental.artifacts.list({ location: { directory: disabled } })).rejects.toMatchObject({
+        _tag: "ForbiddenError",
+      })
 
       // Providers list includes built-in local (default) and plugin-registered s3
       const providers = await api.experimental.artifacts.providers({ location: { directory: enabled } })
@@ -139,7 +140,31 @@ export default {
       expect(v1Html.status).toBe(200)
       expect(v1Html.headers.get("content-type")).toContain("text/html")
       expect(v1Html.headers.get("content-security-policy")).toBe("sandbox allow-scripts")
+      expect(v1Html.headers.get("cache-control")).toBe("private, no-cache")
       expect(await v1Html.text()).toContain("<h1>v1</h1>")
+
+      // Shared artifact scripts are content-hashed, so the server lets clients keep them for a year
+      const sharedDir = path.join(Context.get(server.context, Global.Service).data, "artifacts", "_shared")
+      await fs.mkdir(sharedDir, { recursive: true })
+      await fs.writeFile(path.join(sharedDir, "diagrams.7f3a1c.js"), "window.SHARED = 1")
+      const shared = await handler(
+        new Request("http://opencode.local/api/experimental/artifacts/_shared/diagrams.7f3a1c.js"),
+      )
+      expect(shared.status).toBe(200)
+      expect(shared.headers.get("content-type")).toBe("application/javascript; charset=utf-8")
+      expect(shared.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
+      expect(await shared.text()).toBe("window.SHARED = 1")
+
+      const missingShared = await handler(
+        new Request("http://opencode.local/api/experimental/artifacts/_shared/missing.js"),
+      )
+      expect(missingShared.status).toBe(404)
+
+      // Shared files live in one flat directory, so a nested name is rejected rather than read from a subpath
+      const nestedShared = await handler(
+        new Request("http://opencode.local/api/experimental/artifacts/_shared/nested/file.js"),
+      )
+      expect(nestedShared.status).toBe(400)
 
       // Sessionless SDK artifact also resolves its stored directory at /view/
       const sessionless = await api.experimental.artifacts.create({
@@ -147,9 +172,7 @@ export default {
         title: "Standalone report",
         files: { "index.html": "<h1>no-session</h1>" },
       })
-      const sessionlessHtml = await handler(
-        new Request(`http://opencode.local${sessionless.data.url}`),
-      )
+      const sessionlessHtml = await handler(new Request(`http://opencode.local${sessionless.data.url}`))
       expect(sessionlessHtml.status).toBe(200)
       expect(await sessionlessHtml.text()).toContain("<h1>no-session</h1>")
 

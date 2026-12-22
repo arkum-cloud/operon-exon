@@ -100,4 +100,14 @@ export const ArtifactEndpoints = [
   })
     .annotateMerge(locationQueryOpenApi)
     .annotateMerge(annotations("view", "View local artifact", "Serve HTML and static files from the local provider.")),
+  HttpApiEndpoint.get("artifacts.shared", "/api/experimental/artifacts/_shared/*", {
+    success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+    error: [FileNotFoundError, InvalidRequestError],
+  }).annotateMerge(
+    annotations(
+      "shared",
+      "Read a shared artifact script",
+      "Serve a script stored once under the artifacts root so artifacts can load it with a stable, long-cached URL.",
+    ),
+  ),
 ] as const

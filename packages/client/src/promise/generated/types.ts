@@ -4748,6 +4748,10 @@ export type ExperimentalArtifactsViewInput = {
 
 export type ExperimentalArtifactsViewOutput = globalThis.Uint8Array
 
+export type ExperimentalArtifactsSharedInput = { readonly path: string }
+
+export type ExperimentalArtifactsSharedOutput = globalThis.Uint8Array
+
 export type ExperimentalJobListInput = {
   readonly sessionID?: string | undefined
   readonly kind?: ("shell" | "subagent" | "image") | undefined

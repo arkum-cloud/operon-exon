@@ -269,6 +269,8 @@ import type {
   ExperimentalArtifactsDeleteOutput,
   ExperimentalArtifactsViewInput,
   ExperimentalArtifactsViewOutput,
+  ExperimentalArtifactsSharedInput,
+  ExperimentalArtifactsSharedOutput,
   ExperimentalJobListInput,
   ExperimentalJobListOutput,
   ShellListInput,
@@ -1677,6 +1679,18 @@ export function make(options: ClientOptions) {
               query: { location: input["location"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 403, 404, 503],
+              empty: false,
+              binary: true,
+            },
+            requestOptions,
+          ),
+        shared: (input: ExperimentalArtifactsSharedInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalArtifactsSharedOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/artifacts/_shared/${encodePath(input.path)}`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
               empty: false,
               binary: true,
             },

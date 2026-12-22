@@ -31,6 +31,8 @@ export { Capability, Content, CreateInput, Event, ID, Info, Provider, ProviderID
 
 export const LocalProviderID = ProviderID.make("local")
 const ItemPrefix = "artifact:item:"
+/** Directory under the artifacts root holding scripts several artifacts load instead of inlining them. */
+const SharedDirName = "_shared"
 
 export interface ProviderCreateInput {
   readonly id: ID
@@ -104,6 +106,17 @@ export class FileMissingError extends Schema.TaggedError<FileMissingError>()("Ar
   }
 }
 
+export class SharedFileMissingError extends Schema.TaggedError<SharedFileMissingError>()(
+  "Artifact.SharedFileMissingError",
+  {
+    path: Schema.String,
+  },
+) {
+  override get message() {
+    return `Shared artifact file not found: ${this.path}`
+  }
+}
+
 export class ProviderNotFoundError extends Schema.TaggedError<ProviderNotFoundError>()(
   "Artifact.ProviderNotFoundError",
   {
@@ -139,6 +152,7 @@ export type Error =
   | DisabledError
   | NotFoundError
   | FileMissingError
+  | SharedFileMissingError
   | ProviderNotFoundError
   | InvalidError
   | ProviderError
@@ -175,6 +189,7 @@ export interface Interface extends State.Transformable<Editor> {
     id: ID,
     subpath?: string,
   ) => Effect.Effect<LocalFile, DisabledError | NotFoundError | FileMissingError | InvalidError>
+  readonly readSharedFile: (name: string) => Effect.Effect<LocalFile, SharedFileMissingError | InvalidError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Artifact") {}
@@ -212,6 +227,7 @@ const layer = Layer.effect(
 
     const rootDir = path.join(global.data, "artifacts")
     const itemDir = (id: ID) => path.join(rootDir, id)
+    const sharedDir = path.join(rootDir, SharedDirName)
     const requireRecord = (id: ID) =>
       loadProjectRecord(kv, id, location.project.id).pipe(
         Effect.flatMap((existing) =>
@@ -442,6 +458,26 @@ const layer = Layer.effect(
             .catch(() => false),
         )
         if (!exists) return yield* new FileMissingError({ artifactID: id, path: requested })
+        const bytes = yield* Effect.promise(() => fs.readFile(target).then((buf) => new Uint8Array(buf)))
+        return { bytes, mime: detectFileMime(requested, bytes) }
+      }),
+      readSharedFile: Effect.fn("Artifact.readSharedFile")(function* (name) {
+        // One flat directory: no subpaths, no traversal, so a shared URL is a plain file name.
+        if (/[\\/]/u.test(name)) {
+          return yield* new InvalidError({
+            reason: `Shared artifact files are flat: ${JSON.stringify(name)}`,
+            field: "path",
+          })
+        }
+        const requested = yield* normalizePath(name)
+        const target = path.join(sharedDir, requested)
+        const exists = yield* Effect.promise(() =>
+          fs
+            .stat(target)
+            .then((stat) => stat.isFile())
+            .catch(() => false),
+        )
+        if (!exists) return yield* new SharedFileMissingError({ path: requested })
         const bytes = yield* Effect.promise(() => fs.readFile(target).then((buf) => new Uint8Array(buf)))
         return { bytes, mime: detectFileMime(requested, bytes) }
       }),

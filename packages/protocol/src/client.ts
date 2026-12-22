@@ -85,6 +85,7 @@ export const effectOmitEndpoints = new Set([
   "fs.write",
   "media.get",
   "artifacts.view",
+  "artifacts.shared",
   "pty.connect",
   "persistentPty.connect",
   "mcp.client",

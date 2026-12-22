@@ -4,8 +4,9 @@ import { Effect } from "effect"
 import { HttpMiddleware, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { type CorsOptions, isAllowedRequestOrigin } from "./cors"
 
-// Artifact pages render in sandboxed frames, so their own requests come from an opaque origin.
-const ARTIFACT_VIEW = /^\/api\/experimental\/artifacts\/[^/]+\/view(\/|$)/
+// Artifact pages render in sandboxed frames, so their own requests come from an opaque origin. Shared artifact
+// scripts are loaded by those pages as subresources and follow the same rule.
+const ARTIFACT_VIEW = /^\/api\/experimental\/artifacts\/(?:[^/]+\/view|_shared)(\/|$)/
 
 /**
  * API routes are called by scripts and native clients, not opened as pages from other sites. Browsers label requests

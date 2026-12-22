@@ -225,8 +225,50 @@ export const makeArtifact = Effect.gen(function* () {
           })
         }),
       ).pipe(mapCommon),
+
+    /**
+     * Shared artifact scripts have no artifact and no location query: the sandboxed page requests them as plain
+     * subresources. The name is hashed by content, so the response can be cached forever.
+     */
+    shared: (request: HttpServerRequest.HttpServerRequest) =>
+      Effect.gen(function* () {
+        const artifacts = yield* Artifact.Service
+        const name = extractSharedName(request.url) ?? ""
+        const file = yield* artifacts.readSharedFile(name).pipe(
+          Effect.catchTags({
+            "Artifact.SharedFileMissingError": (error: Artifact.SharedFileMissingError) =>
+              Effect.fail(new FileNotFoundError({ path: error.path, message: error.message })),
+            "Artifact.InvalidError": (error: Artifact.InvalidError) =>
+              Effect.fail(
+                new InvalidRequestError({ message: error.message, kind: "artifact_invalid", field: error.field }),
+              ),
+          }),
+        )
+        return HttpServerResponse.uint8Array(file.bytes, {
+          status: 200,
+          contentType: file.mime,
+          headers: {
+            "access-control-allow-origin": "*",
+            "cache-control": "public, max-age=31536000, immutable",
+            "x-content-type-options": "nosniff",
+          },
+        })
+      }),
   }
 })
+
+function extractSharedName(url: string) {
+  const pathname = new URL(url, "http://localhost").pathname
+  const prefix = "/api/experimental/artifacts/_shared/"
+  if (!pathname.startsWith(prefix)) return undefined
+  const raw = pathname.slice(prefix.length)
+  if (!raw) return undefined
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
 
 function extractViewSubpath(url: string, artifactID: Artifact.ID) {
   const pathname = new URL(url, "http://localhost").pathname
